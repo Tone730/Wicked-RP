@@ -156,10 +156,131 @@ async function findAvailablePipe(inst) {
 function startMediaServer() {
   if (mediaServer) return;
 
-  mediaServer = http.createServer((req, res) => {
+  mediaServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${MEDIA_PORT}`);
-    const filePath = path.join(MEDIA_DIR, decodeURIComponent(url.pathname.replace(/^\//, '')));
+    const pathname = url.pathname;
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    };
 
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+
+    const sendJson = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json', ...cors });
+      res.end(JSON.stringify(obj));
+    };
+
+    const readBody = () => new Promise((resolve) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        try { resolve(JSON.parse(body || '{}')); } catch (e) { resolve({}); }
+      });
+    });
+
+    // ---------------- Local HTTP API (open, keyless) ----------------
+    try {
+      if (pathname === '/api/status') {
+        const user = Object.values(rpcClients).find((c) => c.user)?.user || null;
+        return sendJson(200, {
+          app: 'Wicked RP', version: APP_VERSION, connected: rpcConnected,
+          user, activity: currentActivity, mode: automationState.mode,
+        });
+      }
+      if (pathname === '/api/presence' && req.method === 'POST') {
+        const body = await readBody();
+        if (!body || !body.details) return sendJson(400, { success: false, error: 'details required' });
+        setActivity({
+          details: String(body.details).slice(0, 128),
+          state: body.state ? String(body.state).slice(0, 128) : '',
+          type: body.type !== undefined ? Number(body.type) : 0,
+          largeImageKey: body.largeImageKey || null,
+          smallImageKey: body.smallImageKey || null,
+          buttons: Array.isArray(body.buttons) ? body.buttons.slice(0, 2) : [],
+        });
+        return sendJson(200, { success: true });
+      }
+      if (pathname === '/api/clear' && req.method === 'POST') {
+        clearActivity();
+        return sendJson(200, { success: true });
+      }
+      if (pathname === '/api/profiles' && req.method === 'GET') {
+        const profiles = store.get('profiles', []);
+        return sendJson(200, { profiles: profiles.map((p) => ({ name: p.name, details: p.activity && p.activity.details })) });
+      }
+      if (pathname === '/api/profiles/apply' && req.method === 'POST') {
+        const body = await readBody();
+        const profiles = store.get('profiles', []);
+        const p = profiles.find((x) => x.name === body.name);
+        if (!p) return sendJson(404, { success: false, error: 'profile not found' });
+        setActivity(p.activity);
+        return sendJson(200, { success: true, applied: p.name });
+      }
+    } catch (apiErr) {
+      return sendJson(500, { success: false, error: apiErr.message });
+    }
+
+    // ---------------- Web dashboard (control from your phone) ----------------
+    if (pathname === '/' || pathname === '/dashboard') {
+      const dashboard = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wicked RP — Remote</title><style>
+body{background:#0a0a0a;color:#f5f5f5;font-family:system-ui,sans-serif;margin:0;padding:24px;max-width:520px;margin:0 auto}
+h1{font-size:20px;color:#ff3b30} .card{background:#161616;border:1px solid #2a2a2a;border-radius:14px;padding:16px;margin-bottom:14px}
+input{width:100%;box-sizing:border-box;background:#0f0f0f;border:1px solid #333;color:#fff;border-radius:8px;padding:10px;margin:4px 0}
+button{background:#ff3b30;color:#fff;border:none;border-radius:8px;padding:11px 16px;font-weight:700;width:100%;margin-top:6px}
+.ghost{background:#222} .row{display:flex;gap:8px} .st{font-size:13px;color:#aaa} .on{color:#34c759;font-weight:700}
+p{margin:6px 0} a{color:#ff3b30}
+</style></head><body>
+<h1>🔥 Wicked RP Remote</h1>
+<div class="card"><div class="st" id="st">Loading…</div></div>
+<div class="card">
+  <p><b>Quick presence</b></p>
+  <input id="details" placeholder="Activity name (e.g. Gaming)">
+  <input id="state" placeholder="Details (e.g. Playing an epic game)">
+  <button onclick="apply()">Apply Presence</button>
+  <button class="ghost" onclick="clearP()">Clear Presence</button>
+</div>
+<div class="card">
+  <p><b>Profiles</b></p><div id="profiles" class="st">Loading…</div>
+</div>
+<p class="st">Local API docs: <a href="/api/status">/api/status</a> · POST /api/presence · POST /api/clear</p>
+<script>
+async function refresh(){
+  try{ const r = await fetch('/api/status'); const j = await r.json();
+  document.getElementById('st').innerHTML = j.connected
+    ? '<span class="on">● Connected</span> as @'+(j.user&&j.user.displayName||'?')+'<br>Mode: '+j.mode+'<br>'+(j.activity?('Now: '+j.activity.details):'No activity set')
+    : '<span style="color:#ff453a">● Disconnected</span> — open Discord and Wicked RP will auto-connect';
+  }catch(e){document.getElementById('st').textContent='Wicked RP not reachable'}
+}
+async function apply(){
+  const d=document.getElementById('details').value; if(!d) return;
+  await fetch('/api/presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({details:d,state:document.getElementById('state').value})});
+  refresh();
+}
+async function clearP(){ await fetch('/api/clear',{method:'POST'}); refresh(); }
+async function loadProfiles(){
+  const r = await fetch('/api/profiles'); const j = await r.json();
+  const el = document.getElementById('profiles'); el.innerHTML='';
+  (j.profiles||[]).forEach(p=>{ const b=document.createElement('button'); b.className='ghost'; b.textContent='▶ '+p.name;
+    b.onclick=async()=>{ await fetch('/api/profiles/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:p.name})}); refresh(); };
+    el.appendChild(b); });
+  if(!(j.profiles||[]).length) el.textContent='No profiles saved yet.';
+}
+refresh(); loadProfiles(); setInterval(refresh,5000);
+</script></body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html', ...cors });
+      res.end(dashboard);
+      return;
+    }
+
+    // ---------------- Media file serving ----------------
+    const filePath = path.join(MEDIA_DIR, decodeURIComponent(url.pathname.replace(/^\//, '')));
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('Not found');
@@ -177,7 +298,7 @@ function startMediaServer() {
       '.webm': 'video/webm',
       '.mov': 'video/quicktime',
     };
-    res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream', ...cors });
     fs.createReadStream(filePath).pipe(res);
   });
 
@@ -307,7 +428,7 @@ function connectDiscord(discordType, appId) {
   }
 
   const client = new Client({ transport: 'ipc' });
-  rpcClients[discordType] = { client, connected: false, appId };
+  rpcClients[discordType] = { client, connected: false, appId, user: null };
 
   client.on('ready', () => {
     rpcClients[discordType].connected = true;
@@ -320,6 +441,7 @@ function connectDiscord(discordType, appId) {
       discriminator: client.user.discriminator || '0',
       displayName: client.user.globalName || client.user.username,
     } : null;
+    if (rpcClients[discordType]) rpcClients[discordType].user = user;
     log.info(`Discord RPC ready for ${discordType}${user ? ` as ${user.displayName}` : ''}`);
     broadcast('rpc-status', { connected: true, discordType, appId, user, instances: getConnectedInstances() });
     if (currentActivity) {
@@ -491,7 +613,18 @@ let automations = store.get('automations', {
   mediaDetect: false,
   mediaTemplate: '🎵 {title}',
   mediaUseStateArtist: true,
+  schedulerEnabled: false,    // rotate through profiles on an interval
+  schedulerIntervalMin: 30,
+  weatherEnabled: false,      // keyless via Open-Meteo
+  weatherLat: '',
+  weatherLon: '',
+  weatherTemplate: '🌍 {temp}°C — {desc}',
+  statsEnabled: false,        // CPU / RAM in presence, keyless
+  statsTemplate: '💻 CPU {cpu}% | RAM {ram}%',
 });
+
+let schedulerState = { index: 0, lastRotate: 0 };
+let ambientState = { weather: null, stats: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
 
 let automationState = {
   mode: 'manual',             // manual | game | idle | media
@@ -575,6 +708,78 @@ async function getNowPlaying() {
   }
 }
 
+// Keyless weather via Open-Meteo (no API key required)
+async function fetchWeather() {
+  const { weatherLat, weatherLon } = automations;
+  if (!weatherLat || !weatherLon) return null;
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(weatherLat)}&longitude=${encodeURIComponent(weatherLon)}&current_weather=true`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const j = await res.json();
+    if (j && j.current_weather) {
+      const code = j.current_weather.weathercode;
+      const descs = { 0: 'Clear ☀️', 1: 'Mostly clear 🌤️', 2: 'Partly cloudy ⛅', 3: 'Overcast ☁️', 45: 'Fog 🌫️', 51: 'Drizzle 🌦️', 61: 'Rain 🌧️', 63: 'Rain 🌧️', 65: 'Heavy rain ⛈️', 71: 'Snow ❄️', 73: 'Snow ❄️', 75: 'Heavy snow ❄️', 80: 'Showers 🌦️', 95: 'Thunderstorm ⛈️' };
+      return {
+        temp: Math.round(j.current_weather.temperature),
+        desc: descs[code] || 'Cloudy ☁️',
+        wind: Math.round(j.current_weather.windspeed),
+      };
+    }
+  } catch (e) {
+    log.warn('Weather fetch failed (non-fatal):', e.message);
+  }
+  return null;
+}
+
+// Keyless CPU/RAM stats
+async function fetchStats() {
+  const os = require('os');
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  const ram = Math.round(((totalMem - freeMem) / totalMem) * 100);
+  let cpu = null;
+  try {
+    const { stdout } = await execAsync('powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).LoadPercentage"', { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+    cpu = parseInt(stdout.trim(), 10);
+  } catch (e) { /* ignore */ }
+  return { ram, cpu: isNaN(cpu) ? null : cpu, uptimeMin: Math.floor(process.uptime() / 60) };
+}
+
+function buildAmbientActivity() {
+  const parts = [];
+  if (automations.weatherEnabled && ambientState.weather) {
+    parts.push(automations.weatherTemplate
+      .replace(/\{temp\}/g, ambientState.weather.temp)
+      .replace(/\{desc\}/g, ambientState.weather.desc)
+      .replace(/\{wind\}/g, ambientState.weather.wind));
+  }
+  if (automations.statsEnabled && ambientState.stats) {
+    parts.push(automations.statsTemplate
+      .replace(/\{cpu\}/g, ambientState.stats.cpu ?? '—')
+      .replace(/\{ram\}/g, ambientState.stats.ram)
+      .replace(/\{uptime\}/g, ambientState.stats.uptimeMin));
+  }
+  const text = parts.join('  ').slice(0, 128);
+  return text ? { details: text, state: '', type: 0 } : null;
+}
+
+// Scheduler: rotate through chosen profiles every N minutes
+function schedulerTick() {
+  const a = automations;
+  if (!a.schedulerEnabled || !rpcConnected || automationState.mode !== 'manual') return;
+  const profiles = store.get('profiles', []);
+  const chosen = profiles.filter((p) => (a.schedulerProfileIds || []).includes(p.id));
+  if (chosen.length === 0) return;
+  const intervalMs = (a.schedulerIntervalMin || 30) * 60 * 1000;
+  if (Date.now() - schedulerState.lastRotate < intervalMs) return;
+  const profile = chosen[schedulerState.index % chosen.length];
+  schedulerState.index++;
+  schedulerState.lastRotate = Date.now();
+  setActivity(profile.activity);
+  log.info(`Scheduler: applied profile "${profile.name}"`);
+  broadcast('automation-status', { mode: 'manual', schedulerProfile: profile.name });
+}
+
 let automationBusy = false;
 
 async function automationTick() {
@@ -646,6 +851,36 @@ async function automationTick() {
           broadcast('automation-status', { mode: 'manual' });
         }
       }
+    }
+
+    // ---- SCHEDULER (rotate profiles) ----------------------------------
+    schedulerTick();
+
+    // ---- AMBIENT (weather / system stats) -----------------------------
+    const ambientWanted = (a.weatherEnabled || a.statsEnabled) && automationState.mode === 'manual';
+    if (ambientWanted) {
+      const now = Date.now();
+      if (a.weatherEnabled && now - ambientState.lastWeatherFetch > 15 * 60 * 1000) {
+        ambientState.lastWeatherFetch = now;
+        ambientState.weather = await fetchWeather();
+      }
+      if (a.statsEnabled && now - ambientState.lastStatsFetch > 60 * 1000) {
+        ambientState.lastStatsFetch = now;
+        ambientState.stats = await fetchStats();
+      }
+      const ambient = buildAmbientActivity();
+      if (ambient) {
+        if (!ambientState.applied && automationState.mode === 'manual') {
+          automationState.savedManual = currentActivity;
+        }
+        ambientState.applied = true;
+        automationState.mode = 'ambient';
+        setActivity(ambient);
+      }
+    } else if (ambientState.applied && automationState.mode === 'ambient') {
+      ambientState.applied = false;
+      automationState.mode = 'manual';
+      if (automationState.savedManual) setActivity(automationState.savedManual);
     }
   } catch (err) {
     log.warn('Automation tick error (non-fatal):', err.message);

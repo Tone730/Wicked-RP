@@ -559,6 +559,92 @@
               </div>
             </div>
           </div>
+
+          <!-- Scheduler -->
+          <div class="settings-section">
+            <h3 class="section-title">🔄 Profile Scheduler</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Enable scheduler</label>
+                <p class="setting-desc">Rotates through your selected profiles automatically (uses the profiles you star below — by default all of them).</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-scheduler-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Rotate every (minutes)</label>
+                <input type="number" id="auto-scheduler-min" min="1" max="720" value="30">
+              </div>
+            </div>
+            <p class="field-hint">Rotates through your saved profiles in order. Works when nothing else (game/media/idle) is active.</p>
+          </div>
+
+          <!-- Weather -->
+          <div class="settings-section">
+            <h3 class="section-title">🌍 Weather Presence (keyless)</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Enable weather in presence</label>
+                <p class="setting-desc">Shows live weather from Open-Meteo — a free, keyless weather API. Get your coordinates from any maps site (e.g. 25.7617, -80.1918).</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-weather-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Latitude</label>
+                <input type="text" id="auto-weather-lat" placeholder="25.7617" spellcheck="false">
+              </div>
+              <div class="form-field">
+                <label>Longitude</label>
+                <input type="text" id="auto-weather-lon" placeholder="-80.1918" spellcheck="false">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-field full">
+                <label>Weather template — use {temp} {desc} {wind}</label>
+                <input type="text" id="auto-weather-template" value="🌍 {temp}°C — {desc}">
+              </div>
+            </div>
+          </div>
+
+          <!-- System stats -->
+          <div class="settings-section">
+            <h3 class="section-title">💻 System Stats Presence</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Enable CPU/RAM in presence</label>
+                <p class="setting-desc">Shows your live CPU and RAM usage — great for flexing your rig.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-stats-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field full">
+                <label>Stats template — use {cpu} {ram} {uptime}</label>
+                <input type="text" id="auto-stats-template" value="💻 CPU {cpu}% | RAM {ram}%">
+              </div>
+            </div>
+          </div>
+
+          <!-- Local API -->
+          <div class="settings-section">
+            <h3 class="section-title">🔌 Local API &amp; Remote Control</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Your presence is scriptable</label>
+                <p class="setting-desc">Open <a href="#" onclick="wickedRP.openUrl('http://127.0.0.1:47321/'); return false;">http://127.0.0.1:47321</a> on this PC (or your phone on the same Wi-Fi, using your PC's IP) to control your presence remotely.<br><br>
+                API: GET <code>/api/status</code> · POST <code>/api/presence</code> {details, state} · POST <code>/api/clear</code> · GET <code>/api/profiles</code> · POST <code>/api/profiles/apply</code> {name}</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

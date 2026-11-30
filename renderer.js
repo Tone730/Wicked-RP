@@ -778,6 +778,14 @@ const els = {
   autoIdleDetails: document.getElementById('auto-idle-details'),
   autoIdleState: document.getElementById('auto-idle-state'),
   autoMediaTemplate: document.getElementById('auto-media-template'),
+  autoSchedulerToggle: document.getElementById('auto-scheduler-toggle'),
+  autoSchedulerMin: document.getElementById('auto-scheduler-min'),
+  autoWeatherToggle: document.getElementById('auto-weather-toggle'),
+  autoWeatherLat: document.getElementById('auto-weather-lat'),
+  autoWeatherLon: document.getElementById('auto-weather-lon'),
+  autoWeatherTemplate: document.getElementById('auto-weather-template'),
+  autoStatsToggle: document.getElementById('auto-stats-toggle'),
+  autoStatsTemplate: document.getElementById('auto-stats-template'),
   gameRulesList: document.getElementById('game-rules-list'),
   gameRuleProcess: document.getElementById('game-rule-process'),
   gameRuleName: document.getElementById('game-rule-name'),
@@ -1892,6 +1900,14 @@ async function loadAutomations() {
     els.autoIdleDetails.value = (auto.idleActivity && auto.idleActivity.details) || 'Away';
     els.autoIdleState.value = (auto.idleActivity && auto.idleActivity.state) || 'Idle — AFK';
     els.autoMediaTemplate.value = auto.mediaTemplate || '🎵 {title}';
+    if (els.autoSchedulerToggle) els.autoSchedulerToggle.checked = !!auto.schedulerEnabled;
+    if (els.autoSchedulerMin) els.autoSchedulerMin.value = auto.schedulerIntervalMin || 30;
+    if (els.autoWeatherToggle) els.autoWeatherToggle.checked = !!auto.weatherEnabled;
+    if (els.autoWeatherLat) els.autoWeatherLat.value = auto.weatherLat || '';
+    if (els.autoWeatherLon) els.autoWeatherLon.value = auto.weatherLon || '';
+    if (els.autoWeatherTemplate) els.autoWeatherTemplate.value = auto.weatherTemplate || '🌍 {temp}°C — {desc}';
+    if (els.autoStatsToggle) els.autoStatsToggle.checked = !!auto.statsEnabled;
+    if (els.autoStatsTemplate) els.autoStatsTemplate.value = auto.statsTemplate || '💻 CPU {cpu}% | RAM {ram}%';
     gameRules = auto.gameRules || [];
     renderGameRules();
   } catch (e) {
@@ -1936,6 +1952,14 @@ async function saveAutomationsNow() {
       state: els.autoIdleState.value.trim(),
     },
     mediaTemplate: els.autoMediaTemplate.value.trim() || '🎵 {title}',
+    schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
+    schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
+    weatherEnabled: els.autoWeatherToggle ? els.autoWeatherToggle.checked : false,
+    weatherLat: els.autoWeatherLat ? els.autoWeatherLat.value.trim() : '',
+    weatherLon: els.autoWeatherLon ? els.autoWeatherLon.value.trim() : '',
+    weatherTemplate: els.autoWeatherTemplate ? els.autoWeatherTemplate.value.trim() : '🌍 {temp}°C — {desc}',
+    statsEnabled: els.autoStatsToggle ? els.autoStatsToggle.checked : false,
+    statsTemplate: els.autoStatsTemplate ? els.autoStatsTemplate.value.trim() : '💻 CPU {cpu}% | RAM {ram}%',
     gameRules,
   });
   showToast('Automations saved.', 'success');
