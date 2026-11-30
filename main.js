@@ -497,6 +497,7 @@ function getConnectedInstances() {
 
 function setActivity(activity, discordType = null) {
   currentActivity = activity;
+  recordPresenceStart(activity);
 
   const typesToUpdate = discordType ? [discordType] : activeDiscordTypes;
 
@@ -545,6 +546,7 @@ function setActivity(activity, discordType = null) {
 }
 
 function clearActivity() {
+  closeCurrentPresenceEntry(Date.now());
   currentActivity = null;
   for (const type of activeDiscordTypes) {
     const clientData = rpcClients[type];
@@ -782,6 +784,45 @@ function schedulerTick() {
 
 let automationBusy = false;
 
+// ---------------------------------------------------------------- Presence history + stats
+// Tracks every distinct presence with duration — like a time tracker for your Discord.
+let currentPresenceEntry = null;
+
+function presenceKey(a) {
+  return `${a.type || 0}|${a.details || ''}|${a.state || ''}`;
+}
+
+function recordPresenceStart(activity) {
+  try {
+    const key = presenceKey(activity);
+    const now = Date.now();
+    // Dedupe: keep-alive re-sends the same activity — don't spam history
+    if (currentPresenceEntry && currentPresenceEntry.key === key) return;
+    closeCurrentPresenceEntry(now);
+    currentPresenceEntry = {
+      key,
+      details: (activity.details || '').slice(0, 128),
+      state: (activity.state || '').slice(0, 128),
+      type: activity.type || 0,
+      startedAt: now,
+    };
+  } catch (e) { /* never crash tracking */ }
+}
+
+function closeCurrentPresenceEntry(now) {
+  try {
+    if (!currentPresenceEntry) return;
+    currentPresenceEntry.durationMs = Math.max(0, now - currentPresenceEntry.startedAt);
+    // Only keep entries that lasted at least 5s (skips flicker)
+    if (currentPresenceEntry.durationMs >= 5000) {
+      const history = store.get('presenceHistory', []);
+      history.unshift(currentPresenceEntry);
+      store.set('presenceHistory', history.slice(0, 200));
+    }
+    currentPresenceEntry = null;
+  } catch (e) { /* ignore */ }
+}
+
 async function automationTick() {
   if (isQuitting || automationBusy) return;
   if (!rpcConnected) return;
@@ -905,6 +946,20 @@ function createTray() {
   tray.setToolTip('Wicked RP');
 
   const updateTrayMenu = () => {
+    // Quick presets in the tray — apply without opening the app
+    let presetItems = [];
+    try {
+      presetItems = loadPresets().slice(0, 8).map((p) => ({
+        label: `▶ ${p.name}`,
+        click: () => {
+          if (rpcConnected) {
+            setActivity({ ...p, type: 0 });
+            broadcast('presence-updated', { activity: p });
+          }
+        },
+      }));
+    } catch (e) { /* ignore */ }
+
     const template = [
       { label: 'Show Wicked RP', click: () => { if (mainWindow) mainWindow.show(); } },
       { type: 'separator' },
@@ -912,6 +967,8 @@ function createTray() {
           if (rpcConnected) disconnectDiscord();
           else connectDiscord(store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
         }},
+      { type: 'separator' },
+      { label: 'Quick Presence', submenu: presetItems.length ? presetItems : [{ label: 'No presets', enabled: false }] },
       { type: 'separator' },
       { label: 'Media Manager', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.webContents.send('navigate-to', 'media'); } } },
       { label: 'Profiles', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.webContents.send('navigate-to', 'profiles'); } } },
@@ -1027,10 +1084,21 @@ app.on('before-quit', () => {
 function registerGlobalShortcuts() {
   if (globalShortcutsRegistered) return;
   try {
-    globalShortcut.register('CommandOrControl+Shift+D', () => {
-      if (mainWindow) mainWindow.webContents.send('toggle-devtools');
-    });
+    // Ctrl+Alt+1..5 — apply preset 1..5 from anywhere (Vencord-style quick switching)
+    for (let i = 1; i <= 5; i++) {
+      globalShortcut.register(`CommandOrControl+Alt+${i}`, () => {
+        try {
+          const presets = loadPresets();
+          const p = presets[i - 1];
+          if (p && rpcConnected) {
+            setActivity({ ...p, type: 0 });
+            broadcast('presence-updated', { activity: p });
+          }
+        } catch (e) { /* ignore */ }
+      });
+    }
     globalShortcutsRegistered = true;
+    log.info('Global hotkeys registered: Ctrl+Alt+1..5 apply presets');
   } catch (e) { log.warn('Failed to register global shortcuts:', e.message); }
 }
 
@@ -1047,6 +1115,11 @@ function loadPresets() {
     { id: 'working', name: 'Working', details: 'Working', state: 'Being productive', largeImageKey: null },
     { id: 'listening', name: 'Listening to Music', details: 'Listening to Music', state: 'Favorite playlist', largeImageKey: null },
     { id: 'watching', name: 'Watching', details: 'Watching', state: 'Great movie', largeImageKey: null },
+    { id: 'coding', name: 'Coding', details: 'Visual Studio Code', state: 'Shipping features', largeImageKey: null },
+    { id: 'meeting', name: 'In a Meeting', details: 'Discord', state: 'Voice channel — do not disturb', largeImageKey: null },
+    { id: 'art', name: 'Making Art', details: 'Photoshop', state: 'Creating something cool', largeImageKey: null },
+    { id: 'reading', name: 'Reading', details: 'Reading a book', state: 'Cozy mode', largeImageKey: null },
+    { id: 'browsing', name: 'Browsing', details: 'Google Chrome', state: 'Down the rabbit hole', largeImageKey: null },
   ];
 }
 
@@ -1138,6 +1211,52 @@ ipcMain.handle('get-now-playing', async () => {
 
 ipcMain.handle('get-automation-status', async () => {
   return { mode: automationState.mode, isIdle: automationState.isIdle };
+});
+
+ipcMain.handle('get-presence-history', async () => {
+  const history = store.get('presenceHistory', []);
+  const now = Date.now();
+  const all = [...history];
+  if (currentPresenceEntry) {
+    all.unshift({ ...currentPresenceEntry, durationMs: now - currentPresenceEntry.startedAt, live: true });
+  }
+  return { history: all.slice(0, 100) };
+});
+
+ipcMain.handle('clear-presence-history', async () => {
+  store.set('presenceHistory', []);
+  currentPresenceEntry = null;
+  return { success: true };
+});
+
+ipcMain.handle('export-all', async () => {
+  try {
+    return {
+      success: true,
+      savedAt: new Date().toISOString(),
+      app: 'Wicked RP',
+      version: APP_VERSION,
+      settings: store.store,
+      presets: loadPresets(),
+    };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('import-all', async (event, data) => {
+  try {
+    if (!data || typeof data !== 'object') return { success: false, error: 'Invalid backup' };
+    if (data.settings && typeof data.settings === 'object') {
+      for (const [k, v] of Object.entries(data.settings)) {
+        store.set(k, v);
+      }
+    }
+    if (Array.isArray(data.presets)) savePresets(data.presets);
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
 });
 
 ipcMain.handle('test-connection', async (event, { discordType, appId }) => {

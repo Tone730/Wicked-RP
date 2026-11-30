@@ -42,6 +42,14 @@ contextBridge.exposeInMainWorld('wickedRP', {
   getPresets: () => ipcRenderer.invoke('get-presets'),
   savePresets: (presets) => ipcRenderer.invoke('save-presets', presets),
 
+  // Presence history + stats
+  getPresenceHistory: () => ipcRenderer.invoke('get-presence-history'),
+  clearPresenceHistory: () => ipcRenderer.invoke('clear-presence-history'),
+
+  // Full backup / restore
+  exportAll: () => ipcRenderer.invoke('export-all'),
+  importAll: (data) => ipcRenderer.invoke('import-all', data),
+
   // Profiles import/export
   exportProfiles: () => ipcRenderer.invoke('export-profiles'),
   importProfiles: (data) => ipcRenderer.invoke('import-profiles', data),

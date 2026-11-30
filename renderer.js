@@ -854,6 +854,7 @@ els.navItems.forEach((item) => {
     e.preventDefault();
     showView(item.dataset.view);
     if (item.dataset.view === 'media') loadMedia();
+    if (item.dataset.view === 'history') loadHistory();
   });
 });
 
@@ -2036,6 +2037,141 @@ function initAutomations() {
   }
 }
 
+// ---------------------------------------------------------------- presence history
+function fmtDuration(ms) {
+  const totalMin = Math.floor(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+async function loadHistory() {
+  try {
+    const data = await wickedRP.getPresenceHistory();
+    renderHistory(data.history || []);
+  } catch (e) {
+    console.warn('History load failed:', e.message);
+  }
+}
+
+function renderHistory(history) {
+  const list = document.getElementById('history-list');
+  const empty = document.getElementById('empty-history');
+  const statsCards = document.getElementById('stats-cards');
+  if (!list || !empty || !statsCards) return;
+
+  if (history.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    statsCards.innerHTML = '';
+    return;
+  }
+  empty.classList.add('hidden');
+
+  // Aggregate time per activity
+  const totals = {};
+  history.forEach((h) => {
+    const k = h.details || '—';
+    totals[k] = (totals[k] || 0) + (h.durationMs || 0);
+  });
+  const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const totalTime = Object.values(totals).reduce((a, b) => a + b, 0);
+
+  statsCards.innerHTML = `
+    <div class="stat-card"><div class="stat-value">${top.length}</div><div class="stat-label">Activities</div></div>
+    <div class="stat-card"><div class="stat-value">${fmtDuration(totalTime)}</div><div class="stat-label">Total Tracked</div></div>
+    <div class="stat-card"><div class="stat-value">${fmtDuration(top[0] ? top[0][1] : 0)}</div><div class="stat-label">Top: ${escapeHtml(top[0] ? top[0][0] : '—')}</div></div>
+  `;
+
+  list.innerHTML = '';
+  history.slice(0, 50).forEach((h) => {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const when = new Date(h.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    item.innerHTML = `
+      <div class="history-info">
+        <div class="history-details">${h.live ? '<span class="live-dot">●</span> ' : ''}${escapeHtml(h.details || '—')}</div>
+        <div class="history-meta">${escapeHtml(h.state || '')}${h.state ? ' • ' : ''}${when}</div>
+      </div>
+      <div class="history-duration">${fmtDuration(h.durationMs || 0)}</div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+function initHistory() {
+  const btnClear = document.getElementById('btn-clear-history');
+  if (btnClear) {
+    btnClear.addEventListener('click', async () => {
+      if (!confirm('Clear all presence history?')) return;
+      await wickedRP.clearPresenceHistory();
+      loadHistory();
+      showToast('History cleared.', 'info');
+    });
+  }
+}
+
+// Countdown quick buttons — set start=now, end=now+X minutes
+function initCountdownButtons() {
+  document.querySelectorAll('.countdown-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mins = parseInt(btn.dataset.mins, 10) || 30;
+      const nowSec = Math.floor(Date.now() / 1000);
+      els.fieldStart.value = nowSec;
+      els.fieldEnd.value = nowSec + mins * 60;
+      updatePreview(readForm(), rpcConnected);
+      showToast(`Countdown set — ends in ${mins} minutes.`, 'success');
+    });
+  });
+}
+
+// Full backup export/import
+function initBackup() {
+  const btnExport = document.getElementById('btn-export-all');
+  if (btnExport) {
+    btnExport.addEventListener('click', async () => {
+      const result = await wickedRP.exportAll();
+      if (!result.success) { showToast('Export failed.', 'error'); return; }
+      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wicked-rp-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Full backup downloaded.', 'success');
+    });
+  }
+  const btnImport = document.getElementById('btn-import-all');
+  const fileInput = document.getElementById('import-all-file');
+  if (btnImport && fileInput) {
+    btnImport.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        try {
+          const data = JSON.parse(evt.target.result);
+          const result = await wickedRP.importAll(data);
+          if (result.success) {
+            showToast('Backup restored — reloading app data.', 'success');
+            setTimeout(() => location.reload(), 800);
+          } else {
+            showToast('Restore failed: ' + (result.error || 'invalid file'), 'error');
+          }
+        } catch (err) {
+          showToast('Invalid backup file.', 'error');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+  }
+}
+
 // ---------------------------------------------------------------- helpers
 async function saveSettings(partial) {
   const settings = await wickedRP.getStoredSettings();
@@ -2080,6 +2216,10 @@ function storeSettingsFlag(key, value) {
     initTranslations();
     initAutomations();
     loadAutomations();
+    initHistory();
+    initCountdownButtons();
+    initBackup();
+    loadHistory();
     showView('presence');
     updatePreview(readForm(), rpcConnected);
     updateGettingStartedCard();
