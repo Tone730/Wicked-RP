@@ -74,6 +74,7 @@ let mediaServer = null;
 let mediaWatcher = null;
 let globalShortcutsRegistered = false;
 let activeDiscordTypes = []; // currently connected Discord types
+let loginFailures = {};      // type -> timestamp until which we skip re-login attempts (backoff)
 
 // ---------------------------------------------------------------- Discord detection
 const DISCORD_INSTANCES = [
@@ -433,6 +434,7 @@ function connectDiscord(discordType, appId) {
   client.on('ready', () => {
     rpcClients[discordType].connected = true;
     rpcConnected = true;
+    delete loginFailures[discordType];
     if (!activeDiscordTypes.includes(discordType)) activeDiscordTypes.push(discordType);
     // Capture the connected Discord account
     const user = client.user ? {
@@ -478,6 +480,8 @@ function connectDiscord(discordType, appId) {
     client.login({ clientId: appId }).catch((err) => {
       log.error(`Failed to login to Discord RPC for ${discordType}:`, err.message);
       broadcast('rpc-error', { message: err.message, discordType });
+      // Back off: don't hammer a Discord that refuses RPC (e.g. Canary with no pipe)
+      loginFailures[discordType] = Date.now() + 60000;
       rpcClients[discordType].connected = false;
       broadcast('rpc-status', { connected: false, instances: getConnectedInstances() });
     });
@@ -506,17 +510,23 @@ function setActivity(activity, discordType = null) {
     if (!clientData || !clientData.connected || !clientData.client) continue;
 
     const rpcActivity = {
-      details: activity.details || '',
-      state: activity.state || '',
       type: activity.type !== undefined ? activity.type : 0, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
-      startTimestamp: activity.startTimestamp || null,
-      endTimestamp: activity.endTimestamp || null,
-      largeImageKey: activity.largeImageKey || null,
-      largeImageText: activity.largeImageText || '',
-      smallImageKey: activity.smallImageKey || null,
-      smallImageText: activity.smallImageText || '',
       instance: false,
     };
+
+    // discord-rpc rejects empty strings — omit fields instead of sending ''
+    if (activity.details && String(activity.details).trim()) rpcActivity.details = String(activity.details).slice(0, 128);
+    if (activity.state && String(activity.state).trim()) rpcActivity.state = String(activity.state).slice(0, 128);
+    if (activity.startTimestamp) rpcActivity.startTimestamp = activity.startTimestamp;
+    if (activity.endTimestamp) rpcActivity.endTimestamp = activity.endTimestamp;
+    if (activity.largeImageKey) {
+      rpcActivity.largeImageKey = activity.largeImageKey;
+      if (activity.largeImageText) rpcActivity.largeImageText = String(activity.largeImageText).slice(0, 128);
+    }
+    if (activity.smallImageKey) {
+      rpcActivity.smallImageKey = activity.smallImageKey;
+      if (activity.smallImageText) rpcActivity.smallImageText = String(activity.smallImageText).slice(0, 128);
+    }
 
     // Streaming activity type requires a Twitch URL
     if (activity.type === 1 && activity.streamUrl) {
@@ -524,10 +534,11 @@ function setActivity(activity, discordType = null) {
     }
 
     if (activity.buttons && activity.buttons.length > 0) {
-      rpcActivity.buttons = activity.buttons.slice(0, 2).map((b) => ({
-        label: b.label || '',
-        url: b.url || '',
-      }));
+      const validButtons = activity.buttons
+        .filter((b) => b.label && String(b.label).trim() && b.url && String(b.url).trim())
+        .slice(0, 2)
+        .map((b) => ({ label: String(b.label).slice(0, 32), url: String(b.url) }));
+      if (validButtons.length > 0) rpcActivity.buttons = validButtons;
     }
 
     if (activity.partySize && activity.partyMax) {
@@ -583,11 +594,11 @@ function scheduleReconnect() {
   reconnectAttempts++;
   const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 30000);
   log.info(`Scheduling Discord RPC reconnect attempt ${reconnectAttempts} in ${delay}ms`);
-  reconnectTimer = setTimeout(() => {
+  reconnectTimer = setTimeout(async () => {
     reconnectTimer = null;
     log.info('Attempting Discord RPC reconnect...');
     const savedAppId = store.get('discordAppId', DEFAULT_DISCORD_APP_ID);
-    const instances = getDiscordInstances();
+    const instances = await getDiscordInstances();
     for (const inst of instances) {
       connectDiscord(inst.id, savedAppId);
     }
@@ -623,10 +634,18 @@ let automations = store.get('automations', {
   weatherTemplate: '🌍 {temp}°C — {desc}',
   statsEnabled: false,        // CPU / RAM in presence, keyless
   statsTemplate: '💻 CPU {cpu}% | RAM {ram}%',
+  batteryEnabled: false,      // laptop battery in ambient presence
+  batteryTemplate: '🔋 {battery}%',
+  scheduleEnabled: false,     // time-of-day presence rules
+  scheduleRules: [],          // [{ id, start: 'HH:MM', end: 'HH:MM', details, state, largeImageKey }]
+  rotationEnabled: false,     // rotate custom messages
+  rotationIntervalMin: 15,
+  rotationMessages: '',       // one message per line
 });
 
 let schedulerState = { index: 0, lastRotate: 0 };
-let ambientState = { weather: null, stats: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
+let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
+let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
 
 let automationState = {
   mode: 'manual',             // manual | game | idle | media
@@ -744,7 +763,18 @@ async function fetchStats() {
     const { stdout } = await execAsync('powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).LoadPercentage"', { encoding: 'utf8', windowsHide: true, timeout: 6000 });
     cpu = parseInt(stdout.trim(), 10);
   } catch (e) { /* ignore */ }
-  return { ram, cpu: isNaN(cpu) ? null : cpu, uptimeMin: Math.floor(process.uptime() / 60) };
+  // Battery (laptops only — returns null on desktops)
+  let battery = null, charging = false;
+  try {
+    const { stdout } = await execAsync('powershell -NoProfile -Command "$b = Get-CimInstance Win32_Battery; if ($b) { Write-Output (\"OK|\" + [int]$b.EstimatedChargeRemaining + \"|\" + ($b.BatteryStatus -eq 2)) } else { Write-Output \"NONE|\" }"', { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+    const line = (stdout || '').trim();
+    if (line.startsWith('OK|')) {
+      const parts = line.split('|');
+      battery = parseInt(parts[1], 10);
+      charging = parts[2] === 'True';
+    }
+  } catch (e) { /* ignore */ }
+  return { ram, cpu: isNaN(cpu) ? null : cpu, uptimeMin: Math.floor(process.uptime() / 60), battery, charging };
 }
 
 function buildAmbientActivity() {
@@ -761,8 +791,33 @@ function buildAmbientActivity() {
       .replace(/\{ram\}/g, ambientState.stats.ram)
       .replace(/\{uptime\}/g, ambientState.stats.uptimeMin));
   }
+  if (automations.batteryEnabled && ambientState.stats && ambientState.stats.battery !== null && ambientState.stats.battery !== undefined) {
+    parts.push(automations.batteryTemplate
+      .replace(/\{battery\}/g, ambientState.stats.battery)
+      .replace(/\{charging\}/g, ambientState.stats.charging ? '⚡' : '🔌'));
+  }
   const text = parts.join('  ').slice(0, 128);
   return text ? { details: text, state: '', type: 0 } : null;
+}
+
+// Time-of-day schedule rules: active if now between start and end (handles overnight wrap)
+function activeScheduleRule() {
+  if (!automations.scheduleEnabled || !Array.isArray(automations.scheduleRules)) return null;
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const toMin = (s) => {
+    const [h, m] = String(s).split(':').map((x) => parseInt(x, 10) || 0);
+    return h * 60 + m;
+  };
+  for (const r of automations.scheduleRules) {
+    try {
+      const start = toMin(r.start);
+      const end = toMin(r.end);
+      const hit = start <= end ? (mins >= start && mins < end) : (mins >= start || mins < end);
+      if (hit) return r;
+    } catch (e) { /* skip bad rule */ }
+  }
+  return null;
 }
 
 // Scheduler: rotate through chosen profiles every N minutes
@@ -897,6 +952,50 @@ async function automationTick() {
     // ---- SCHEDULER (rotate profiles) ----------------------------------
     schedulerTick();
 
+    // ---- TIME-BASED: schedule rules + rotating messages -----------------
+    const sched = activeScheduleRule();
+    if (sched && automationState.mode === 'manual' && timeSlotState.slot !== 'schedule') {
+      timeSlotState.savedManual = currentActivity;
+      timeSlotState.slot = 'schedule';
+      automationState.mode = 'schedule';
+      setActivity({ details: sched.details || 'Scheduled', state: sched.state || '', type: 0, largeImageKey: sched.largeImageKey || null });
+      log.info(`Automation: schedule active — ${sched.details}`);
+      broadcast('automation-status', { mode: 'schedule', schedule: sched.details });
+    } else if (!sched && timeSlotState.slot === 'schedule') {
+      timeSlotState.slot = null;
+      automationState.mode = 'manual';
+      if (timeSlotState.savedManual) {
+        setActivity(timeSlotState.savedManual);
+        broadcast('automation-status', { mode: 'manual' });
+      }
+    }
+
+    // Rotating custom messages (only when nothing else is active)
+    const rotActive = automations.rotationEnabled && automationState.mode === 'manual';
+    if (rotActive) {
+      const messages = String(automations.rotationMessages || '').split('\n').map((m) => m.trim()).filter(Boolean);
+      if (messages.length > 0) {
+        const intervalMs = (automations.rotationIntervalMin || 15) * 60 * 1000;
+        if (Date.now() - timeSlotState.lastRotate >= intervalMs) {
+          const msg = messages[timeSlotState.rotationIndex % messages.length];
+          timeSlotState.rotationIndex++;
+          timeSlotState.lastRotate = Date.now();
+          if (timeSlotState.slot !== 'rotation') timeSlotState.savedManual = currentActivity;
+          timeSlotState.slot = 'rotation';
+          automationState.mode = 'rotation';
+          setActivity({ details: msg.slice(0, 128), state: '', type: 0 });
+          broadcast('automation-status', { mode: 'rotation', message: msg });
+        }
+      }
+    } else if (timeSlotState.slot === 'rotation' && automationState.mode === 'rotation') {
+      timeSlotState.slot = null;
+      automationState.mode = 'manual';
+      if (timeSlotState.savedManual) {
+        setActivity(timeSlotState.savedManual);
+        broadcast('automation-status', { mode: 'manual' });
+      }
+    }
+
     // ---- AMBIENT (weather / system stats) -----------------------------
     const ambientWanted = (a.weatherEnabled || a.statsEnabled) && automationState.mode === 'manual';
     if (ambientWanted) {
@@ -990,7 +1089,7 @@ function createTray() {
 }
 
 // ---------------------------------------------------------------- app lifecycle
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   startMediaServer();
   createMainWindow();
   createTray();
@@ -1000,7 +1099,7 @@ app.whenReady().then(() => {
 
   // Auto-detect and connect to Discord (never crash the app on RPC errors)
   try {
-    const instances = getDiscordInstances();
+    const instances = await getDiscordInstances();
     if (instances.length > 0) {
       const typeToConnect = instances.find((i) => i.id === savedType) ? savedType : instances[0].id;
       connectDiscord(typeToConnect, savedAppId);
@@ -1021,9 +1120,14 @@ app.whenReady().then(() => {
       broadcast('discord-instances', { running: runningIds, connected: getConnectedInstances() });
 
       // If a Discord is open but we're not connected, connect automatically
+      // (skip types that recently failed login — 60s backoff, no spam)
       if (activeDiscordTypes.length === 0 && runningIds.length > 0) {
-        const typeToConnect = runningIds.includes(savedType) ? savedType : runningIds[0];
-        connectDiscord(typeToConnect, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+        const now = Date.now();
+        const candidates = runningIds.filter((t) => !loginFailures[t] || loginFailures[t] < now);
+        if (candidates.length > 0) {
+          const typeToConnect = candidates.includes(savedType) ? savedType : candidates[0];
+          connectDiscord(typeToConnect, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+        }
       }
       // Clean up dead connections (Discord closed but event didn't fire)
       for (const type of [...activeDiscordTypes]) {
@@ -1140,6 +1244,7 @@ ipcMain.handle('get-stored-settings', async () => {
     autoApply: store.get('autoApply', true),
     theme: store.get('theme', 'dark'),
     language: store.get('language', 'en'),
+    accentColor: store.get('accentColor', null),
     mediaList: getMediaList(),
     appVersion: APP_VERSION,
   };
@@ -1157,6 +1262,7 @@ ipcMain.handle('save-settings', async (event, settings) => {
   if (settings.autoApply !== undefined) store.set('autoApply', settings.autoApply);
   if (settings.theme !== undefined) store.set('theme', settings.theme);
   if (settings.language !== undefined) store.set('language', settings.language);
+  if (settings.accentColor !== undefined) store.set('accentColor', settings.accentColor);
   return { success: true };
 });
 
@@ -1259,12 +1365,21 @@ ipcMain.handle('import-all', async (event, data) => {
   }
 });
 
+ipcMain.handle('reset-defaults', async () => {
+  try {
+    store.clear();
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
 ipcMain.handle('test-connection', async (event, { discordType, appId }) => {
   const targetType = discordType || store.get('selectedDiscordType', 'discord');
   const targetAppId = appId || store.get('discordAppId', DEFAULT_DISCORD_APP_ID);
   
   // Check if Discord is running
-  const instances = getDiscordInstances();
+  const instances = await getDiscordInstances();
   const running = instances.find((i) => i.id === targetType);
   if (!running) {
     return { success: false, error: `${targetType.charAt(0).toUpperCase() + targetType.slice(1)} is not running. Please start Discord first.` };

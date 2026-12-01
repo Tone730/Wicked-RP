@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('wickedRP', {
   // Full backup / restore
   exportAll: () => ipcRenderer.invoke('export-all'),
   importAll: (data) => ipcRenderer.invoke('import-all', data),
+  resetDefaults: () => ipcRenderer.invoke('reset-defaults'),
 
   // Profiles import/export
   exportProfiles: () => ipcRenderer.invoke('export-profiles'),

@@ -371,33 +371,35 @@
                 </div>
               </div>
 
-              <div class="form-section">
-                <h3 class="section-title" data-i18n="partySize">Party &amp; Secrets</h3>
-                <div class="form-row">
-                  <div class="form-field">
-                    <label>Party Size</label>
-                    <input type="number" id="field-party-size" placeholder="Current">
+              <details class="adv-section">
+                <summary class="section-title" style="cursor:pointer;">⚙️ Advanced — Party &amp; Join Secrets <span class="field-hint" style="font-weight:400;">(most people never need these)</span></summary>
+                <div style="margin-top:16px;">
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Party Size</label>
+                      <input type="number" id="field-party-size" placeholder="Current">
+                    </div>
+                    <div class="form-field">
+                      <label>Party Max</label>
+                      <input type="number" id="field-party-max" placeholder="Max">
+                    </div>
                   </div>
-                  <div class="form-field">
-                    <label>Party Max</label>
-                    <input type="number" id="field-party-max" placeholder="Max">
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Match Secret</label>
+                      <input type="text" id="field-match-secret" placeholder="For join button">
+                    </div>
+                    <div class="form-field">
+                      <label>Join Secret</label>
+                      <input type="text" id="field-join-secret" placeholder="For join button">
+                    </div>
+                    <div class="form-field full">
+                      <label>Spectate Secret</label>
+                      <input type="text" id="field-spectate-secret" placeholder="For spectate button">
+                    </div>
                   </div>
                 </div>
-                <div class="form-row">
-                  <div class="form-field">
-                    <label>Match Secret</label>
-                    <input type="text" id="field-match-secret" placeholder="For join button">
-                  </div>
-                  <div class="form-field">
-                    <label>Join Secret</label>
-                    <input type="text" id="field-join-secret" placeholder="For join button">
-                  </div>
-                  <div class="form-field full">
-                    <label>Spectate Secret</label>
-                    <input type="text" id="field-spectate-secret" placeholder="For spectate button">
-                  </div>
-                </div>
-              </div>
+              </details>
 
               <div class="form-actions">
                 <button type="button" class="btn btn-primary" id="btn-apply-form" data-i18n="applyPresence">Apply Presence</button>
@@ -592,6 +594,84 @@
               </div>
             </div>
             <p class="field-hint">Rotates through your saved profiles in order. Works when nothing else (game/media/idle) is active.</p>
+          </div>
+
+          <!-- Time-of-day schedule -->
+          <div class="settings-section">
+            <h3 class="section-title">⏰ Time-of-Day Schedule</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Enable schedule rules</label>
+                <p class="setting-desc">Example: weekdays 9:00–17:00 → "Working". Perfect for school/work hours.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-schedtime-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="game-rules-list" id="schedule-rules-list"></div>
+            <div class="game-rule-editor">
+              <div class="form-row">
+                <div class="form-field">
+                  <label>Start (HH:MM)</label>
+                  <input type="time" id="schedule-start" value="09:00">
+                </div>
+                <div class="form-field">
+                  <label>End (HH:MM)</label>
+                  <input type="time" id="schedule-end" value="17:00">
+                </div>
+              </div>
+              <input type="text" id="schedule-details" placeholder="Activity name (e.g. Working)">
+              <input type="text" id="schedule-state" placeholder="State (e.g. At the desk)">
+              <input type="text" id="schedule-image" placeholder="Large image key (optional)">
+              <button class="btn btn-primary" id="btn-add-schedule">Add Schedule Rule</button>
+            </div>
+          </div>
+
+          <!-- Rotating messages -->
+          <div class="settings-section">
+            <h3 class="section-title">💬 Rotating Messages</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Enable rotating messages</label>
+                <p class="setting-desc">Cycles through your custom messages — jokes, statuses, announcements.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-rotation-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Rotate every (minutes)</label>
+                <input type="number" id="auto-rotation-min" min="1" max="720" value="15">
+              </div>
+              <div class="form-field full">
+                <label>Messages — one per line</label>
+                <textarea id="auto-rotation-messages" rows="4" placeholder="Crushing code 💻&#10;Coffee mode ☕&#10;Ask me about Wicked RP"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Battery -->
+          <div class="settings-section">
+            <h3 class="section-title">🔋 Battery (Laptops)</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Show battery in presence</label>
+                <p class="setting-desc">Adds battery level (and ⚡ when charging) alongside weather/stats. Desktops: leave off.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-battery-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field full">
+                <label>Battery template — use {battery} {charging}</label>
+                <input type="text" id="auto-battery-template" value="🔋 {battery}%">
+              </div>
+            </div>
           </div>
 
           <!-- Weather -->
@@ -871,6 +951,27 @@
                 <div class="theme-preview" style="background:linear-gradient(135deg,#0a0f0a,#22c55e)"></div>
                 <div class="theme-name">Forest</div>
               </div>
+            </div>
+            <div class="setting-row" style="border:none;">
+              <div class="setting-info">
+                <label class="setting-label">Custom accent color</label>
+                <p class="setting-desc">Pick any color — overrides the theme accent for buttons, highlights and glows.</p>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <input type="color" id="setting-accent-color" value="#ff3b30" style="width:56px;height:40px;padding:4px;cursor:pointer;">
+                <button class="btn btn-ghost-sm" id="btn-clear-accent">Use Theme</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="section-title">Danger Zone</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Reset everything</label>
+                <p class="setting-desc">Wipes all settings, profiles, history and automations back to factory defaults. Cannot be undone.</p>
+              </div>
+              <button class="btn-danger-sm" id="btn-reset-defaults">Reset to Defaults</button>
             </div>
           </div>
 

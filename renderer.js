@@ -786,6 +786,13 @@ const els = {
   autoWeatherTemplate: document.getElementById('auto-weather-template'),
   autoStatsToggle: document.getElementById('auto-stats-toggle'),
   autoStatsTemplate: document.getElementById('auto-stats-template'),
+  autoSchedTimeToggle: document.getElementById('auto-schedtime-toggle'),
+  scheduleRulesList: document.getElementById('schedule-rules-list'),
+  autoRotationToggle: document.getElementById('auto-rotation-toggle'),
+  autoRotationMin: document.getElementById('auto-rotation-min'),
+  autoRotationMessages: document.getElementById('auto-rotation-messages'),
+  autoBatteryToggle: document.getElementById('auto-battery-toggle'),
+  autoBatteryTemplate: document.getElementById('auto-battery-template'),
   gameRulesList: document.getElementById('game-rules-list'),
   gameRuleProcess: document.getElementById('game-rule-process'),
   gameRuleName: document.getElementById('game-rule-name'),
@@ -885,6 +892,25 @@ function applyTheme(theme) {
   els.themeCards.forEach((card) => {
     card.classList.toggle('active', card.dataset.theme === theme);
   });
+
+  // Custom accent color overrides the theme accent
+  applyCustomAccent();
+}
+
+function applyCustomAccent() {
+  try {
+    const color = localStorage.getItem('wickedRP.accent');
+    if (color && /^#[0-9a-fA-F]{6}$/.test(color)) {
+      const root = document.documentElement;
+      root.style.setProperty('--accent', color);
+      // Lighten for hover (simple mix with white)
+      const r = parseInt(color.slice(1, 3), 16), g = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+      const lighten = (c) => Math.min(255, Math.round(c + (255 - c) * 0.25));
+      root.style.setProperty('--accent-hover', `rgb(${lighten(r)},${lighten(g)},${lighten(b)})`);
+      root.style.setProperty('--accent-glow', `rgba(${r},${g},${b},0.4)`);
+      root.style.setProperty('--border-focus', color);
+    }
+  } catch (e) { /* ignore */ }
 }
 
 function initThemes() {
@@ -1890,6 +1916,33 @@ async function loadPresetsData() {
 
 // ---------------------------------------------------------------- automations
 let gameRules = [];
+let scheduleRules = [];
+
+function renderScheduleRules() {
+  const list = els.scheduleRulesList;
+  if (!list) return;
+  list.innerHTML = '';
+  if (scheduleRules.length === 0) {
+    list.innerHTML = '<p class="field-hint" style="padding:10px 0;">No schedule rules yet. Example: 09:00 → 17:00 shows "Working" every day.</p>';
+    return;
+  }
+  scheduleRules.forEach((rule) => {
+    const item = document.createElement('div');
+    item.className = 'game-rule-item';
+    item.innerHTML = `
+      <div class="game-rule-info">
+        <div class="game-rule-process">🕐 ${escapeHtml(rule.start)} → ${escapeHtml(rule.end)}</div>
+        <div class="game-rule-activity">${escapeHtml(rule.details || '')}${rule.state ? ' — ' + escapeHtml(rule.state) : ''}</div>
+      </div>
+      <button class="btn-danger-sm" title="Remove rule">Remove</button>
+    `;
+    item.querySelector('button').addEventListener('click', () => {
+      scheduleRules = scheduleRules.filter((r) => r.id !== rule.id);
+      renderScheduleRules();
+    });
+    list.appendChild(item);
+  });
+}
 
 async function loadAutomations() {
   try {
@@ -1909,6 +1962,14 @@ async function loadAutomations() {
     if (els.autoWeatherTemplate) els.autoWeatherTemplate.value = auto.weatherTemplate || '🌍 {temp}°C — {desc}';
     if (els.autoStatsToggle) els.autoStatsToggle.checked = !!auto.statsEnabled;
     if (els.autoStatsTemplate) els.autoStatsTemplate.value = auto.statsTemplate || '💻 CPU {cpu}% | RAM {ram}%';
+    if (els.autoSchedTimeToggle) els.autoSchedTimeToggle.checked = !!auto.scheduleEnabled;
+    if (els.autoRotationToggle) els.autoRotationToggle.checked = !!auto.rotationEnabled;
+    if (els.autoRotationMin) els.autoRotationMin.value = auto.rotationIntervalMin || 15;
+    if (els.autoRotationMessages) els.autoRotationMessages.value = auto.rotationMessages || '';
+    if (els.autoBatteryToggle) els.autoBatteryToggle.checked = !!auto.batteryEnabled;
+    if (els.autoBatteryTemplate) els.autoBatteryTemplate.value = auto.batteryTemplate || '🔋 {battery}%';
+    scheduleRules = auto.scheduleRules || [];
+    renderScheduleRules();
     gameRules = auto.gameRules || [];
     renderGameRules();
   } catch (e) {
@@ -1955,6 +2016,13 @@ async function saveAutomationsNow() {
     mediaTemplate: els.autoMediaTemplate.value.trim() || '🎵 {title}',
     schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
     schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
+    scheduleEnabled: els.autoSchedTimeToggle ? els.autoSchedTimeToggle.checked : false,
+    scheduleRules,
+    rotationEnabled: els.autoRotationToggle ? els.autoRotationToggle.checked : false,
+    rotationIntervalMin: els.autoRotationMin ? (parseInt(els.autoRotationMin.value, 10) || 15) : 15,
+    rotationMessages: els.autoRotationMessages ? els.autoRotationMessages.value : '',
+    batteryEnabled: els.autoBatteryToggle ? els.autoBatteryToggle.checked : false,
+    batteryTemplate: els.autoBatteryTemplate ? els.autoBatteryTemplate.value.trim() : '🔋 {battery}%',
     weatherEnabled: els.autoWeatherToggle ? els.autoWeatherToggle.checked : false,
     weatherLat: els.autoWeatherLat ? els.autoWeatherLat.value.trim() : '',
     weatherLon: els.autoWeatherLon ? els.autoWeatherLon.value.trim() : '',
@@ -2020,6 +2088,32 @@ function initAutomations() {
         btnTestMedia.disabled = false;
         btnTestMedia.textContent = 'Test Now-Playing Detection';
       }
+    });
+  }
+
+  const btnAddSchedule = document.getElementById('btn-add-schedule');
+  if (btnAddSchedule) {
+    btnAddSchedule.addEventListener('click', () => {
+      const details = document.getElementById('schedule-details').value.trim();
+      const start = document.getElementById('schedule-start').value;
+      const end = document.getElementById('schedule-end').value;
+      if (!details || !start || !end) {
+        showToast('Enter a start time, end time, and activity name.', 'error');
+        return;
+      }
+      scheduleRules.push({
+        id: 'sched-' + Date.now(),
+        start,
+        end,
+        details,
+        state: document.getElementById('schedule-state').value.trim(),
+        largeImageKey: document.getElementById('schedule-image').value.trim(),
+      });
+      document.getElementById('schedule-details').value = '';
+      document.getElementById('schedule-state').value = '';
+      document.getElementById('schedule-image').value = '';
+      renderScheduleRules();
+      showToast('Schedule rule added — remember to Save Automations.', 'success');
     });
   }
 
@@ -2172,6 +2266,52 @@ function initBackup() {
   }
 }
 
+// ---------------------------------------------------------------- customization (accent + reset)
+function initCustomization() {
+  const colorInput = document.getElementById('setting-accent-color');
+  const btnClear = document.getElementById('btn-clear-accent');
+
+  // Restore saved accent
+  try {
+    const saved = localStorage.getItem('wickedRP.accent');
+    if (saved && colorInput) colorInput.value = saved;
+  } catch (e) {}
+
+  if (colorInput) {
+    colorInput.addEventListener('input', (e) => {
+      const color = e.target.value;
+      try { localStorage.setItem('wickedRP.accent', color); } catch (err) {}
+      applyCustomAccent();
+      saveSettings({ accentColor: color });
+    });
+  }
+  if (btnClear) {
+    btnClear.addEventListener('click', () => {
+      try { localStorage.removeItem('wickedRP.accent'); } catch (e) {}
+      // Remove inline overrides so the theme takes over
+      const root = document.documentElement;
+      ['--accent', '--accent-hover', '--accent-glow', '--border-focus'].forEach((v) => root.style.removeProperty(v));
+      if (colorInput) colorInput.value = '#ff3b30';
+      showToast('Accent reset to theme color.', 'info');
+      saveSettings({ accentColor: null });
+    });
+  }
+
+  const btnReset = document.getElementById('btn-reset-defaults');
+  if (btnReset) {
+    btnReset.addEventListener('click', async () => {
+      if (!confirm('Reset EVERYTHING to defaults? All settings, profiles, history and automations will be wiped.')) return;
+      const result = await wickedRP.resetDefaults();
+      if (result.success) {
+        showToast('Reset complete — reloading.', 'success');
+        setTimeout(() => location.reload(), 800);
+      } else {
+        showToast('Reset failed: ' + (result.error || 'unknown'), 'error');
+      }
+    });
+  }
+}
+
 // ---------------------------------------------------------------- helpers
 async function saveSettings(partial) {
   const settings = await wickedRP.getStoredSettings();
@@ -2219,6 +2359,7 @@ function storeSettingsFlag(key, value) {
     initHistory();
     initCountdownButtons();
     initBackup();
+    initCustomization();
     loadHistory();
     showView('presence');
     updatePreview(readForm(), rpcConnected);

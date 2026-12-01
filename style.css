@@ -1093,6 +1093,31 @@ input:focus, select:focus, textarea:focus {
 
 .form-section { margin-bottom: 28px; }
 
+/* Collapsible advanced sections */
+details.adv-section {
+  background: rgba(255, 59, 48, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 28px;
+}
+details.adv-section[open] {
+  border-color: rgba(255, 59, 48, 0.25);
+}
+details.adv-section summary {
+  list-style: none;
+  user-select: none;
+}
+details.adv-section summary::-webkit-details-marker { display: none; }
+details.adv-section summary::before {
+  content: '▸ ';
+  color: var(--accent);
+  font-weight: 800;
+}
+details.adv-section[open] summary::before {
+  content: '▾ ';
+}
+
 .section-title {
   font-size: 16px;
   font-weight: 800;
