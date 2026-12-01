@@ -1214,16 +1214,20 @@ function loadPresets() {
     }
   } catch (e) { /* ignore */ }
   return [
-    { id: 'gaming', name: 'Gaming', details: 'Gaming', state: 'Playing an epic game', largeImageKey: null },
-    { id: 'streaming', name: 'Streaming', details: 'Streaming', state: 'Live on Twitch', largeImageKey: null },
-    { id: 'working', name: 'Working', details: 'Working', state: 'Being productive', largeImageKey: null },
-    { id: 'listening', name: 'Listening to Music', details: 'Listening to Music', state: 'Favorite playlist', largeImageKey: null },
-    { id: 'watching', name: 'Watching', details: 'Watching', state: 'Great movie', largeImageKey: null },
-    { id: 'coding', name: 'Coding', details: 'Visual Studio Code', state: 'Shipping features', largeImageKey: null },
-    { id: 'meeting', name: 'In a Meeting', details: 'Discord', state: 'Voice channel — do not disturb', largeImageKey: null },
-    { id: 'art', name: 'Making Art', details: 'Photoshop', state: 'Creating something cool', largeImageKey: null },
-    { id: 'reading', name: 'Reading', details: 'Reading a book', state: 'Cozy mode', largeImageKey: null },
-    { id: 'browsing', name: 'Browsing', details: 'Google Chrome', state: 'Down the rabbit hole', largeImageKey: null },
+    { id: 'gaming', emoji: '🎮', name: 'Gaming', type: 0, details: 'Gaming', state: 'Playing an epic game', largeImageKey: null },
+    { id: 'streaming', emoji: '🔴', name: 'Streaming', type: 1, details: 'Streaming', state: 'Live on Twitch', largeImageKey: null },
+    { id: 'music', emoji: '🎵', name: 'Music', type: 2, details: 'Listening to Music', state: 'Favorite playlist', largeImageKey: null },
+    { id: 'watching', emoji: '📺', name: 'Watching', type: 3, details: 'Watching', state: 'Great movie', largeImageKey: null },
+    { id: 'working', emoji: '💼', name: 'Working', type: 0, details: 'Working', state: 'Being productive', largeImageKey: null },
+    { id: 'coding', emoji: '💻', name: 'Coding', type: 0, details: 'Visual Studio Code', state: 'Shipping features', largeImageKey: null },
+    { id: 'studying', emoji: '📚', name: 'Studying', type: 0, details: 'Studying', state: 'Knowledge grinding', largeImageKey: null },
+    { id: 'meeting', emoji: '🗣️', name: 'In a Meeting', type: 0, details: 'Discord', state: 'Voice channel — do not disturb', largeImageKey: null },
+    { id: 'art', emoji: '🎨', name: 'Making Art', type: 0, details: 'Photoshop', state: 'Creating something cool', largeImageKey: null },
+    { id: 'reading', emoji: '📖', name: 'Reading', type: 0, details: 'Reading a book', state: 'Cozy mode', largeImageKey: null },
+    { id: 'gym', emoji: '🏋️', name: 'At the Gym', type: 0, details: 'Working out', state: 'No pain no gain', largeImageKey: null },
+    { id: 'cooking', emoji: '🍳', name: 'Cooking', type: 0, details: 'Cooking', state: 'Chef mode', largeImageKey: null },
+    { id: 'browsing', emoji: '🌐', name: 'Browsing', type: 3, details: 'Google Chrome', state: 'Down the rabbit hole', largeImageKey: null },
+    { id: 'chilling', emoji: '😎', name: 'Chilling', type: 3, details: 'Chilling', state: 'Doing nothing, professionally', largeImageKey: null },
   ];
 }
 

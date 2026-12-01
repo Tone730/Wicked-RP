@@ -231,11 +231,9 @@
             <form id="presence-form">
               <!-- Presets -->
               <div class="form-section">
-                <h3 class="section-title" data-i18n="quickPresets">Quick Presets</h3>
-                <div class="preset-bar">
-                  <select id="preset-select"></select>
-                  <button class="btn btn-sm" id="btn-preset" data-i18n="applyPreset">Apply Preset</button>
-                </div>
+                <h3 class="section-title" data-i18n="quickPresets">One-Click Presets</h3>
+                <p class="field-hint" style="margin:-10px 0 14px 0;">Click any card — it fills everything and applies instantly.</p>
+                <div class="preset-grid" id="preset-grid"></div>
               </div>
 
               <div class="form-section">
@@ -405,6 +403,13 @@
                 <button type="button" class="btn btn-primary" id="btn-apply-form" data-i18n="applyPresence">Apply Presence</button>
                 <button type="button" class="btn btn-outline" id="btn-clear-form" data-i18n="clearPresence">Clear Presence</button>
                 <button type="button" class="btn btn-outline" id="btn-clear-all" title="Clear all fields" data-i18n-title="clearAll">Clear All</button>
+                <select id="temp-presence-mins" title="Auto-restore your previous presence after this time" style="max-width:180px;">
+                  <option value="0">Keep until I change it</option>
+                  <option value="15">Auto-restore in 15 min</option>
+                  <option value="30">Auto-restore in 30 min</option>
+                  <option value="60">Auto-restore in 1 hour</option>
+                  <option value="120">Auto-restore in 2 hours</option>
+                </select>
               </div>
             </form>
           </div>
@@ -813,6 +818,7 @@
           <div class="profiles-toolbar">
             <input type="text" id="profile-name" placeholder="Enter profile name...">
             <button class="btn btn-primary" id="btn-save-profile" data-i18n="saveProfile">Save Profile</button>
+            <button class="btn btn-outline" id="btn-restore-presets" title="Adds any missing built-in presets (Gaming, Streaming, Coding...)">Restore Presets</button>
             <input type="text" id="profile-search" placeholder="Search profiles..." style="margin-left:10px;padding:8px 12px;border-radius:8px;background:var(--input);border:1px solid var(--border);color:var(--text);font-size:12px;">
           </div>
 

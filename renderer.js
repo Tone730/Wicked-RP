@@ -731,8 +731,6 @@ const els = {
   btnApplyForm: document.getElementById('btn-apply-form'),
   btnClear: document.getElementById('btn-clear'),
   btnClearForm: document.getElementById('btn-clear-form'),
-  btnPreset: document.getElementById('btn-preset'),
-  presetSelect: document.getElementById('preset-select'),
 
   // Preview
   previewName: document.getElementById('preview-name'),
@@ -1153,19 +1151,28 @@ function updatePreview(activity, connected) {
     }
   }
 
-  // Large image
+  // Large image — probe the URL; if it 404s (asset not uploaded to Discord), show the key name instead of a broken image
   const imgKey = activity.largeImageKey;
   if (imgKey) {
     const mediaItem = mediaList.find((m) => m.name === imgKey || m.path === imgKey);
-    if (mediaItem && mediaItem.isImage) {
-      els.previewImage.classList.add('has-image');
-      els.previewImage.style.backgroundImage = `url('${mediaItem.url}')`;
-      els.previewImage.innerHTML = '';
-    } else {
-      els.previewImage.classList.add('has-image');
-      els.previewImage.style.backgroundImage = `url('https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${imgKey}.png')`;
-      els.previewImage.innerHTML = '';
-      els.previewImage.title = activity.largeImageText || imgKey;
+    const url = mediaItem && mediaItem.isImage
+      ? mediaItem.url
+      : `https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${imgKey}.png`;
+    els.previewImage.classList.add('has-image');
+    els.previewImage.style.backgroundImage = `url('${url}')`;
+    els.previewImage.innerHTML = '';
+    els.previewImage.title = activity.largeImageText || imgKey;
+    if (!mediaItem) {
+      const probe = new Image();
+      probe.onerror = () => {
+        // Only fall back if this key is still what's displayed
+        if (els.previewImage.style.backgroundImage.includes(encodeURIComponent(imgKey)) || els.previewImage.style.backgroundImage.includes(imgKey)) {
+          els.previewImage.classList.remove('has-image');
+          els.previewImage.style.backgroundImage = '';
+          els.previewImage.innerHTML = `<div class="img-key-fallback"><b>${escapeHtml(imgKey)}</b><span>Not uploaded to Discord yet — use "Upload GIF/Images to Discord"</span></div>`;
+        }
+      };
+      probe.src = url;
     }
   } else {
     els.previewImage.classList.remove('has-image');
@@ -1209,6 +1216,9 @@ function updatePreview(activity, connected) {
 // Tick the elapsed timer every second (Discord-style live counter)
 setInterval(renderPreviewElapsed, 1000);
 
+let tempRestoreTimer = null;
+let tempRestoreActivity = null;
+
 function applyPresence() {
   const activity = readForm();
   const validation = validateForm(activity);
@@ -1216,9 +1226,30 @@ function applyPresence() {
     showToast(validation.message, 'error');
     return;
   }
+
+  // Temporary presence: schedule auto-restore of whatever is live right now
+  const minsSelect = document.getElementById('temp-presence-mins');
+  const mins = minsSelect ? parseInt(minsSelect.value, 10) || 0 : 0;
+  if (tempRestoreTimer) { clearTimeout(tempRestoreTimer); tempRestoreTimer = null; }
+  if (mins > 0) {
+    tempRestoreActivity = currentActivity && currentActivity.details
+      ? { ...currentActivity }
+      : { details: 'Back from a quick break', state: '', type: 0 };
+    tempRestoreTimer = setTimeout(() => {
+      if (tempRestoreActivity && rpcConnected) {
+        wickedRP.setPresence(tempRestoreActivity);
+        updatePreview(tempRestoreActivity, rpcConnected);
+        showToast('Temporary presence ended — previous presence restored.', 'info');
+      }
+      tempRestoreTimer = null;
+    }, mins * 60 * 1000);
+    showToast(`Applied — auto-restores in ${mins} minutes.`, 'success');
+  } else {
+    showToast(t('presenceApplied'), 'success');
+  }
+
   wickedRP.setPresence(activity);
   updatePreview(activity, rpcConnected);
-  showToast(t('presenceApplied'), 'success');
   advanceGettingStarted();
 }
 
@@ -1315,15 +1346,41 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Preset apply
-els.btnPreset.addEventListener('click', () => {
-  const preset = presets.find((p) => p.id === els.presetSelect.value);
-  if (preset) {
-    writeForm(preset);
-    updatePreview(preset, rpcConnected);
-    showToast(`Preset "${preset.name}" loaded.`, 'info');
+// Preset grid — one click fills the form AND applies to Discord
+function renderPresetGrid() {
+  const grid = document.getElementById('preset-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  presets.forEach((preset) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'preset-card';
+    card.title = `${preset.details || preset.name} — ${preset.state || ''}`;
+    card.innerHTML = `
+      <span class="preset-emoji">${preset.emoji || '✨'}</span>
+      <span class="preset-name">${escapeHtml(preset.name)}</span>
+    `;
+    card.addEventListener('click', () => applyPresetOneClick(preset));
+    grid.appendChild(card);
+  });
+}
+
+function applyPresetOneClick(preset) {
+  // Normalize: fill form with preset + correct activity type
+  const typeDef = ACTIVITY_TYPES.find((t) => t.type === preset.type) || ACTIVITY_TYPES[0];
+  if (els.activityTypeSelect) els.activityTypeSelect.value = typeDef.id;
+  const full = { ...preset, type: preset.type !== undefined ? preset.type : 0, appId: null };
+  writeForm(full);
+  const activity = readForm();
+  updatePreview(activity, rpcConnected);
+  if (rpcConnected) {
+    wickedRP.setPresence(activity);
+    showToast(`"${preset.name}" applied to Discord.`, 'success');
+  } else {
+    showToast(`"${preset.name}" loaded — connect to Discord to apply.`, 'info');
   }
-});
+  advanceGettingStarted();
+}
 
 // ---------------------------------------------------------------- RPC status
 wickedRP.onRpcStatus((data) => {
@@ -1646,15 +1703,21 @@ function renderProfiles() {
   }
   els.emptyProfiles.classList.add('hidden');
 
-  profiles.forEach((profile) => {
+  // Favorites sort first
+  const sorted = [...profiles].sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+
+  sorted.forEach((profile) => {
     const item = document.createElement('div');
     item.className = `profile-item ${profile.id === activeProfileId ? 'active' : ''}`;
     item.innerHTML = `
       <div class="profile-info">
-        <div class="profile-name">${escapeHtml(profile.name)}</div>
+        <div class="profile-name">${profile.favorite ? '<span class="fav-star">★</span> ' : ''}${escapeHtml(profile.name)}</div>
         <div class="profile-activity">${escapeHtml(profile.activity.details || '')}</div>
       </div>
       <div class="profile-actions">
+        <button class="btn-ghost-sm profile-btn-fav" data-id="${profile.id}" title="${profile.favorite ? 'Unfavorite' : 'Favorite (pins to top)'}">
+          ${profile.favorite ? '★' : '☆'}
+        </button>
         <button class="btn-ghost-sm profile-btn-load" data-id="${profile.id}" title="${t('load')}">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.34 9.45a.5.5 0 0 1-.832.83l-9.45-3.34a.5.5 0 0 1-.832-.83l3.34-9.45a.5.5 0 0 1 1.664 0l3.34 9.45a.5.5 0 0 1 .832.83z"/></svg>
           ${t('load')}
@@ -1666,6 +1729,19 @@ function renderProfiles() {
       </div>
     `;
     els.profilesList.appendChild(item);
+  });
+
+  els.profilesList.querySelectorAll('.profile-btn-fav').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      const profile = profiles.find((p) => p.id === id);
+      if (profile) {
+        profile.favorite = !profile.favorite;
+        await saveSettings({ profiles });
+        renderProfiles();
+      }
+    });
   });
 
   els.profilesList.querySelectorAll('.profile-btn-load').forEach((btn) => {
@@ -1911,7 +1987,7 @@ els.btnSaveSettings.addEventListener('click', async () => {
 // ---------------------------------------------------------------- presets
 async function loadPresetsData() {
   presets = await wickedRP.getPresets();
-  els.presetSelect.innerHTML = presets.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  renderPresetGrid();
 }
 
 // ---------------------------------------------------------------- automations
@@ -2219,6 +2295,12 @@ function initCountdownButtons() {
   });
 }
 
+// Restore default presets button
+const btnRestorePresets = document.getElementById('btn-restore-presets');
+if (btnRestorePresets) {
+  btnRestorePresets.addEventListener('click', restoreDefaultPresets);
+}
+
 // Full backup export/import
 function initBackup() {
   const btnExport = document.getElementById('btn-export-all');
@@ -2309,6 +2391,25 @@ function initCustomization() {
         showToast('Reset failed: ' + (result.error || 'unknown'), 'error');
       }
     });
+  }
+}
+
+// Restore missing built-in presets (existing custom presets are kept)
+async function restoreDefaultPresets() {
+  const defaults = await wickedRP.getPresets();
+  let added = 0;
+  defaults.forEach((d) => {
+    if (!presets.some((p) => p.id === d.id)) {
+      presets.push(d);
+      added++;
+    }
+  });
+  if (added > 0) {
+    await wickedRP.savePresets(presets);
+    renderPresetGrid();
+    showToast(`${added} preset(s) restored.`, 'success');
+  } else {
+    showToast('All built-in presets already exist.', 'info');
   }
 }
 
