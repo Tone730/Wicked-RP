@@ -7,12 +7,13 @@ const DEFAULT_APP_ID = '1573677093601017927';
 const APP_VERSION = '2.3.0';
 
 // ---------------------------------------------------------------- activity types
-// type codes match Discord's ActivityType: 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
+// type codes match Discord's ActivityType: 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 4=Custom, 5=Competing
 const ACTIVITY_TYPES = [
   { id: 'playing', type: 0, name: 'Playing', icon: '🎮', details: 'Gaming', state: 'Playing an epic game' },
   { id: 'streaming', type: 1, name: 'Streaming', icon: '🔴', details: 'Streaming', state: 'Live on Twitch', url: 'https://twitch.tv/' },
   { id: 'listening', type: 2, name: 'Listening to Music', icon: '🎵', details: 'Listening to Music', state: 'Favorite playlist' },
   { id: 'watching', type: 3, name: 'Watching', icon: '📺', details: 'Watching', state: 'Great movie' },
+  { id: 'custom', type: 4, name: 'Custom Status', icon: '💬', details: '', state: 'My custom status' },
   { id: 'competing', type: 5, name: 'Competing', icon: '🏆', details: 'Competing', state: 'Ranked match' },
 ];
 
@@ -791,6 +792,8 @@ const els = {
   autoRotationMessages: document.getElementById('auto-rotation-messages'),
   autoBatteryToggle: document.getElementById('auto-battery-toggle'),
   autoBatteryTemplate: document.getElementById('auto-battery-template'),
+  autoBreakToggle: document.getElementById('auto-break-toggle'),
+  autoBreakHours: document.getElementById('auto-break-hours'),
   gameRulesList: document.getElementById('game-rules-list'),
   gameRuleProcess: document.getElementById('game-rule-process'),
   gameRuleName: document.getElementById('game-rule-name'),
@@ -1089,6 +1092,7 @@ const ACTIVITY_LABELS = {
   1: 'STREAMING',
   2: 'LISTENING TO',
   3: 'WATCHING',
+  4: 'CUSTOM STATUS',
   5: 'COMPETING IN',
 };
 
@@ -1132,9 +1136,25 @@ function updatePreview(activity, connected) {
   // Activity type label (like Discord: PLAYING A GAME / STREAMING / etc.)
   els.previewName.textContent = ACTIVITY_LABELS[activity.type] || 'PLAYING A GAME';
 
+  // Custom status (type 4): render as a bubble, hide the activity layout
+  const isCustom = activity.type === 4;
+  const activityWrap = document.querySelector('.dprofile-activity');
+  const imageBox = document.querySelector('.dprofile-imagebox');
+  if (activityWrap && imageBox) {
+    activityWrap.classList.toggle('custom-status-mode', isCustom);
+    imageBox.style.display = isCustom ? 'none' : '';
+  }
+
   // Details line = activity name, State line = state text
-  els.previewDetails.textContent = activity.details || '—';
-  els.previewState.textContent = activity.state || '';
+  if (isCustom) {
+    els.previewDetails.textContent = activity.state || 'My custom status';
+    els.previewDetails.classList.add('custom-bubble');
+    els.previewState.textContent = '';
+  } else {
+    els.previewDetails.classList.remove('custom-bubble');
+    els.previewDetails.textContent = activity.details || '—';
+    els.previewState.textContent = activity.state || '';
+  }
 
   // Small image badge
   const smallImg = document.getElementById('preview-smallimage');
@@ -2005,9 +2025,13 @@ function renderScheduleRules() {
   scheduleRules.forEach((rule) => {
     const item = document.createElement('div');
     item.className = 'game-rule-item';
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const daysText = Array.isArray(rule.days) && rule.days.length > 0
+      ? rule.days.map((d) => dayNames[d]).join(', ')
+      : 'Every day';
     item.innerHTML = `
       <div class="game-rule-info">
-        <div class="game-rule-process">🕐 ${escapeHtml(rule.start)} → ${escapeHtml(rule.end)}</div>
+        <div class="game-rule-process">🕐 ${escapeHtml(rule.start)} → ${escapeHtml(rule.end)} <span class="field-hint">(${daysText})</span></div>
         <div class="game-rule-activity">${escapeHtml(rule.details || '')}${rule.state ? ' — ' + escapeHtml(rule.state) : ''}</div>
       </div>
       <button class="btn-danger-sm" title="Remove rule">Remove</button>
@@ -2044,6 +2068,8 @@ async function loadAutomations() {
     if (els.autoRotationMessages) els.autoRotationMessages.value = auto.rotationMessages || '';
     if (els.autoBatteryToggle) els.autoBatteryToggle.checked = !!auto.batteryEnabled;
     if (els.autoBatteryTemplate) els.autoBatteryTemplate.value = auto.batteryTemplate || '🔋 {battery}%';
+    if (els.autoBreakToggle) els.autoBreakToggle.checked = !!auto.breakReminderEnabled;
+    if (els.autoBreakHours) els.autoBreakHours.value = auto.breakReminderHours || 2;
     scheduleRules = auto.scheduleRules || [];
     renderScheduleRules();
     gameRules = auto.gameRules || [];
@@ -2099,6 +2125,8 @@ async function saveAutomationsNow() {
     rotationMessages: els.autoRotationMessages ? els.autoRotationMessages.value : '',
     batteryEnabled: els.autoBatteryToggle ? els.autoBatteryToggle.checked : false,
     batteryTemplate: els.autoBatteryTemplate ? els.autoBatteryTemplate.value.trim() : '🔋 {battery}%',
+    breakReminderEnabled: els.autoBreakToggle ? els.autoBreakToggle.checked : false,
+    breakReminderHours: els.autoBreakHours ? (parseInt(els.autoBreakHours.value, 10) || 2) : 2,
     weatherEnabled: els.autoWeatherToggle ? els.autoWeatherToggle.checked : false,
     weatherLat: els.autoWeatherLat ? els.autoWeatherLat.value.trim() : '',
     weatherLon: els.autoWeatherLon ? els.autoWeatherLon.value.trim() : '',
@@ -2177,10 +2205,12 @@ function initAutomations() {
         showToast('Enter a start time, end time, and activity name.', 'error');
         return;
       }
+      const days = Array.from(document.querySelectorAll('#schedule-days input:checked')).map((c) => parseInt(c.value, 10));
       scheduleRules.push({
         id: 'sched-' + Date.now(),
         start,
         end,
+        days,
         details,
         state: document.getElementById('schedule-state').value.trim(),
         largeImageKey: document.getElementById('schedule-image').value.trim(),
@@ -2252,6 +2282,22 @@ function renderHistory(history) {
     <div class="stat-card"><div class="stat-value">${fmtDuration(totalTime)}</div><div class="stat-label">Total Tracked</div></div>
     <div class="stat-card"><div class="stat-value">${fmtDuration(top[0] ? top[0][1] : 0)}</div><div class="stat-label">Top: ${escapeHtml(top[0] ? top[0][0] : '—')}</div></div>
   `;
+
+  // Bar chart — time per activity
+  const chartBars = document.getElementById('chart-bars');
+  if (chartBars) {
+    const max = top.length > 0 ? top[0][1] : 1;
+    chartBars.innerHTML = top.map(([name, ms]) => {
+      const pct = Math.max(4, Math.round((ms / max) * 100));
+      return `
+        <div class="chart-row">
+          <div class="chart-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+          <div class="chart-track"><div class="chart-fill" style="width:${pct}%"></div></div>
+          <div class="chart-time">${fmtDuration(ms)}</div>
+        </div>
+      `;
+    }).join('');
+  }
 
   list.innerHTML = '';
   history.slice(0, 50).forEach((h) => {

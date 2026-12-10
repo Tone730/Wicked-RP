@@ -4,7 +4,7 @@
  * window state persistence, keyboard shortcuts, about/error dialogs.
  */
 
-const { app, BrowserWindow, ipcMain, Tray, nativeImage, shell, globalShortcut, Menu, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, nativeImage, shell, globalShortcut, Menu, powerMonitor, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -196,10 +196,12 @@ function startMediaServer() {
       }
       if (pathname === '/api/presence' && req.method === 'POST') {
         const body = await readBody();
-        if (!body || !body.details) return sendJson(400, { success: false, error: 'details required' });
+        const hasDetails = body && body.details && String(body.details).trim();
+        const hasState = body && body.state && String(body.state).trim();
+        if (!hasDetails && !hasState) return sendJson(400, { success: false, error: 'details or state required' });
         setActivity({
-          details: String(body.details).slice(0, 128),
-          state: body.state ? String(body.state).slice(0, 128) : '',
+          details: hasDetails ? String(body.details).slice(0, 128) : '',
+          state: hasState ? String(body.state).slice(0, 128) : '',
           type: body.type !== undefined ? Number(body.type) : 0,
           largeImageKey: body.largeImageKey || null,
           smallImageKey: body.smallImageKey || null,
@@ -641,6 +643,8 @@ let automations = store.get('automations', {
   rotationEnabled: false,     // rotate custom messages
   rotationIntervalMin: 15,
   rotationMessages: '',       // one message per line
+  breakReminderEnabled: false, // notify after N hours of continuous gaming
+  breakReminderHours: 2,
 });
 
 let schedulerState = { index: 0, lastRotate: 0 };
@@ -648,9 +652,11 @@ let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch
 let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
 
 let automationState = {
-  mode: 'manual',             // manual | game | idle | media
+  mode: 'manual',             // manual | game | idle | media | schedule | rotation | ambient
   savedManual: null,          // activity to restore when automation ends
   gameMatchId: null,
+  gameStartedAt: null,        // for the gaming break reminder
+  breakNotified: false,
   mediaTrackKey: null,
   isIdle: false,
 };
@@ -805,12 +811,15 @@ function activeScheduleRule() {
   if (!automations.scheduleEnabled || !Array.isArray(automations.scheduleRules)) return null;
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
+  const today = now.getDay(); // 0 = Sunday
   const toMin = (s) => {
     const [h, m] = String(s).split(':').map((x) => parseInt(x, 10) || 0);
     return h * 60 + m;
   };
   for (const r of automations.scheduleRules) {
     try {
+      // Day-of-week filter: rule.days is an array of 0-6 (empty/missing = every day)
+      if (Array.isArray(r.days) && r.days.length > 0 && !r.days.includes(today)) continue;
       const start = toMin(r.start);
       const end = toMin(r.end);
       const hit = start <= end ? (mins >= start && mins < end) : (mins >= start || mins < end);
@@ -915,17 +924,42 @@ async function automationTick() {
         if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
         automationState.mode = 'game';
         automationState.gameMatchId = rule.id;
+        automationState.gameStartedAt = Date.now();
+        automationState.breakNotified = false;
         setActivity(buildRuleActivity(rule));
         log.info(`Automation: game detected — ${rule.process}`);
         broadcast('automation-status', { mode: 'game', game: rule.details || rule.process });
       } else if (!rule && automationState.mode === 'game') {
         automationState.mode = 'manual';
         automationState.gameMatchId = null;
+        automationState.gameStartedAt = null;
+        automationState.breakNotified = false;
         automationState.mediaTrackKey = null; // media re-applies next tick
         if (automationState.savedManual) {
           setActivity(automationState.savedManual);
           broadcast('automation-status', { mode: 'manual' });
         }
+      }
+    }
+
+    // ---- HEALTH: gaming break reminder ---------------------------------
+    if (a.breakReminderEnabled && automationState.mode === 'game' && automationState.gameStartedAt && !automationState.breakNotified) {
+      const sessionMs = Date.now() - automationState.gameStartedAt;
+      const limitMs = (a.breakReminderHours || 2) * 60 * 60 * 1000;
+      if (sessionMs >= limitMs) {
+        automationState.breakNotified = true;
+        const hours = Math.floor(sessionMs / (60 * 60 * 1000));
+        try {
+          if (Notification.isSupported()) {
+            const n = new Notification({
+              title: '🎮 Gaming session check-in',
+              body: `You've been gaming for ${hours} hour${hours === 1 ? '' : 's'} — time to stretch and hydrate!`,
+              icon: assetPath('icon.png'),
+            });
+            n.show();
+          }
+        } catch (e) { /* ignore */ }
+        log.info(`Break reminder fired after ${hours}h of gaming`);
       }
     }
 
