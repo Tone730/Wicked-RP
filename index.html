@@ -139,6 +139,10 @@
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
               <span data-i18n="applyPresence">Apply Presence</span>
             </button>
+            <button class="btn btn-outline" id="btn-apply-preview" title="Test the preview only — does not send to Discord">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              Preview Only
+            </button>
             <button class="btn btn-ghost" id="btn-clear" title="Clear presence">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="12" y2="12"/><line x1="18" y1="12" x2="12" y2="6"/></svg>
               <span data-i18n="clearPresence">Clear Presence</span>
@@ -166,6 +170,20 @@
                 <div class="dprofile-username">
                   <span class="dprofile-displayname" id="dprofile-displayname">Your Name</span>
                   <span class="dprofile-tag" id="dprofile-account">@wickedmenu</span>
+                </div>
+                <div class="dprofile-edit-name">
+                  <label>Display name</label>
+                  <input type="text" id="dprofile-name-input" maxlength="32" placeholder="John Wick" value="">
+                </div>
+              </div>
+              <div class="dprofile-edit-fields">
+                <div class="dprofile-edit-row">
+                  <label>Pronouns</label>
+                  <input type="text" id="dprofile-pronouns-input" maxlength="32" placeholder="he/him">
+                </div>
+                <div class="dprofile-edit-row">
+                  <label>About me</label>
+                  <textarea id="dprofile-about-input" maxlength="190" rows="2" placeholder="Wicked RP · Custom Presence"></textarea>
                 </div>
               </div>
               <div class="dprofile-divider"></div>

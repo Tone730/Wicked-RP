@@ -1337,7 +1337,9 @@ app.whenReady().then(async () => {
   try {
     const instances = await getDiscordInstances();
     if (instances.length > 0) {
-      const typeToConnect = instances.find((i) => i.id === savedType) ? savedType : instances[0].id;
+      // PREFER stable Discord over PTB/Canary — user can switch in the UI
+      const stable = instances.find((i) => i.id === 'discord');
+      const typeToConnect = stable ? 'discord' : (instances.find((i) => i.id === savedType) ? savedType : instances[0].id);
       connectDiscord(typeToConnect, savedAppId);
     } else {
       log.info('No Discord instances detected. Will auto-connect when Discord starts.');

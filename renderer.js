@@ -1300,6 +1300,16 @@ function clearPresence() {
 
 els.btnApply.addEventListener('click', applyPresence);
 els.btnApplyForm.addEventListener('click', applyPresence);
+
+// Preview Only — update the mockup, never send to Discord
+const btnApplyPreview = document.getElementById('btn-apply-preview');
+if (btnApplyPreview) {
+  btnApplyPreview.addEventListener('click', () => {
+    const activity = readForm();
+    updatePreview(activity, rpcConnected);
+    showToast('Preview updated — nothing sent to Discord.', 'info');
+  });
+}
 els.btnClear.addEventListener('click', clearPresence);
 els.btnClearForm.addEventListener('click', clearPresence);
 
@@ -2614,6 +2624,49 @@ function showToast(message, type = 'info') {
 function storeSettingsFlag(key, value) {
   // Store in memory for this session; persisted via settings save
 }
+
+// Editable profile name (updates the Discord profile preview instantly)
+const dprofileNameInput = document.getElementById('dprofile-name-input');
+const dprofileDisplayName = document.getElementById('dprofile-displayname');
+if (dprofileNameInput && dprofileDisplayName) {
+  dprofileNameInput.addEventListener('input', () => {
+    dprofileDisplayName.textContent = dprofileNameInput.value.trim() || 'Your Name';
+  });
+  // Restore saved preview name
+  try {
+    const savedName = localStorage.getItem('wickedRP.displayName');
+    if (savedName) {
+      dprofileNameInput.value = savedName;
+      dprofileDisplayName.textContent = savedName;
+    }
+  } catch (e) {}
+  dprofileNameInput.addEventListener('change', () => {
+    try { localStorage.setItem('wickedRP.displayName', dprofileNameInput.value); } catch (e) {}
+  });
+}
+
+// Editable profile preview fields (name, pronouns, about me)
+const dprofilePronouns = document.getElementById('dprofile-pronouns-input');
+const dprofileAbout = document.getElementById('dprofile-about-input');
+[dprofilePronouns, dprofileAbout].forEach((field) => {
+  if (!field) return;
+  // Add a small live-preview badge in the profile card
+  field.addEventListener('input', () => {
+    try {
+      if (field.id === 'dprofile-pronouns-input') {
+        localStorage.setItem('wickedRP.pronouns', field.value);
+      } else if (field.id === 'dprofile-about-input') {
+        localStorage.setItem('wickedRP.about', field.value);
+      }
+    } catch (e) {}
+  });
+  // Restore saved values
+  try {
+    const key = field.id === 'dprofile-pronouns-input' ? 'wickedRP.pronouns' : 'wickedRP.about';
+    const saved = localStorage.getItem(key);
+    if (saved) field.value = saved;
+  } catch (e) {}
+});
 
 // ---------------------------------------------------------------- init
 (async () => {
