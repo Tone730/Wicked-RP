@@ -1970,6 +1970,37 @@ details.adv-section[open] summary::before {
   background: rgba(255, 59, 48, 0.06);
 }
 
+/* Pomodoro status box */
+.pomodoro-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px 18px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 12px;
+}
+
+.pomodoro-phase {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.pomodoro-countdown {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pomodoro-cycle {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex: 1;
+}
+
 /* Countdown quick buttons */
 .countdown-row {
   display: flex;

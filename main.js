@@ -75,6 +75,7 @@ let mediaWatcher = null;
 let globalShortcutsRegistered = false;
 let activeDiscordTypes = []; // currently connected Discord types
 let loginFailures = {};      // type -> timestamp until which we skip re-login attempts (backoff)
+let connectingTypes = {};    // types with a connection attempt currently in flight
 
 // ---------------------------------------------------------------- Discord detection
 const DISCORD_INSTANCES = [
@@ -424,6 +425,12 @@ function connectDiscord(discordType, appId) {
     return rpcClients[discordType];
   }
 
+  // Guard: don't stack duplicate connection attempts on the same Discord
+  if (connectingTypes[discordType]) {
+    return null;
+  }
+  connectingTypes[discordType] = true;
+
   const inst = DISCORD_INSTANCES.find((i) => i.id === discordType);
   if (!inst) {
     log.error(`Unknown Discord type: ${discordType}`);
@@ -436,6 +443,7 @@ function connectDiscord(discordType, appId) {
   client.on('ready', () => {
     rpcClients[discordType].connected = true;
     rpcConnected = true;
+    delete connectingTypes[discordType];
     delete loginFailures[discordType];
     if (!activeDiscordTypes.includes(discordType)) activeDiscordTypes.push(discordType);
     // Capture the connected Discord account
@@ -476,6 +484,8 @@ function connectDiscord(discordType, appId) {
     if (pipeNum === null) {
       log.error(`No available IPC pipe for ${discordType}`);
       broadcast('rpc-error', { message: `No IPC pipe available for ${inst.name}`, discordType });
+      loginFailures[discordType] = Date.now() + 60000;
+      delete connectingTypes[discordType];
       return;
     }
     // discord-rpc uses pipe number via options
@@ -484,10 +494,12 @@ function connectDiscord(discordType, appId) {
       broadcast('rpc-error', { message: err.message, discordType });
       // Back off: don't hammer a Discord that refuses RPC (e.g. Canary with no pipe)
       loginFailures[discordType] = Date.now() + 60000;
+      delete connectingTypes[discordType];
       rpcClients[discordType].connected = false;
       broadcast('rpc-status', { connected: false, instances: getConnectedInstances() });
     });
   }).catch((err) => {
+    delete connectingTypes[discordType];
     log.error(`Pipe detection failed for ${discordType}:`, err.message);
   });
 
@@ -645,6 +657,10 @@ let automations = store.get('automations', {
   rotationMessages: '',       // one message per line
   breakReminderEnabled: false, // notify after N hours of continuous gaming
   breakReminderHours: 2,
+  activeAppEnabled: false,    // show the app/window you're using (PreMiD-lite, keyless)
+  activeAppTemplate: '📁 {app}',
+  activeAppShowTitle: false,  // put the window title on the second line
+  pomodoro: { workMin: 25, breakMin: 5, cycles: 4 }, // focus timer config
 });
 
 let schedulerState = { index: 0, lastRotate: 0 };
@@ -652,12 +668,13 @@ let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch
 let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
 
 let automationState = {
-  mode: 'manual',             // manual | game | idle | media | schedule | rotation | ambient
+  mode: 'manual',             // manual | game | idle | media | activeapp | schedule | rotation | ambient
   savedManual: null,          // activity to restore when automation ends
   gameMatchId: null,
   gameStartedAt: null,        // for the gaming break reminder
   breakNotified: false,
   mediaTrackKey: null,
+  activeAppKey: null,
   isIdle: false,
 };
 
@@ -732,6 +749,162 @@ async function getNowPlaying() {
     smtcUnavailable = true;
     log.warn('Now-playing detection unavailable:', e.message);
     return null;
+  }
+}
+
+// ---- Active App detection (keyless): what app/window is the user using? ----
+let fgAppCache = { at: 0, app: null };
+async function getForegroundApp() {
+  if (process.platform !== 'win32') return null;
+  if (Date.now() - fgAppCache.at < 12000) return fgAppCache.app;
+  const ps = `
+$src = @'
+using System;
+using System.Runtime.InteropServices;
+public class FGWin {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint procId);
+}
+'@
+Add-Type -TypeDefinition $src
+$h = [FGWin]::GetForegroundWindow()
+$procId = 0
+[FGWin]::GetWindowThreadProcessId($h, [ref]$procId) | Out-Null
+$p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+if ($p -and $p.MainWindowTitle) { Write-Output ("OK|" + $p.ProcessName + "|" + $p.MainWindowTitle) } else { Write-Output "NONE|" }
+`;
+  const encoded = Buffer.from(ps, 'utf16le').toString('base64');
+  try {
+    const { stdout } = await execAsync(`powershell -NoProfile -EncodedCommand ${encoded}`, { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    const line = (stdout || '').split('\n').find((l) => l.startsWith('OK|') || l.startsWith('NONE|'));
+    if (!line || line.startsWith('NONE|')) { fgAppCache = { at: Date.now(), app: null }; return null; }
+    const [, procName = '', title = ''] = line.split('|');
+    const friendly = FRIENDLY_APP_NAMES[procName.toLowerCase()] || procName.replace(/\.exe$/i, '');
+    const app = { process: procName.toLowerCase(), name: friendly, title: (title || '').trim() };
+    fgAppCache = { at: Date.now(), app };
+    return app;
+  } catch (e) {
+    return fgAppCache.app;
+  }
+}
+
+const FRIENDLY_APP_NAMES = {
+  'chrome.exe': 'Google Chrome', 'msedge.exe': 'Microsoft Edge', 'firefox.exe': 'Firefox',
+  'code.exe': 'Visual Studio Code', 'devenv.exe': 'Visual Studio', 'sublime_text.exe': 'Sublime Text',
+  'notepad++.exe': 'Notepad++', 'notepad.exe': 'Notepad', 'winword.exe': 'Microsoft Word',
+  'excel.exe': 'Microsoft Excel', 'powerpnt.exe': 'PowerPoint', 'outlook.exe': 'Outlook',
+  'spotify.exe': 'Spotify', 'discord.exe': 'Discord', 'steam.exe': 'Steam',
+  'photoshop.exe': 'Photoshop', 'illustrator.exe': 'Illustrator', 'premierepro.exe': 'Premiere Pro',
+  'davinciresolver.exe': 'DaVinci Resolve', 'obs64.exe': 'OBS Studio',
+  'robloxplayerbeta.exe': 'Roblox', 'javaw.exe': 'Minecraft', 'terraform.exe': 'Terraform',
+  'writer.exe': 'Writer', 'explorer.exe': 'File Explorer', 'powershell.exe': 'PowerShell',
+  'windowsterminal.exe': 'Windows Terminal', 'cmd.exe': 'Command Prompt',
+};
+
+function buildActiveAppActivity(app) {
+  const tpl = automations.activeAppTemplate || '📁 {app}';
+  const details = tpl
+    .replace(/\{app\}/g, app.name)
+    .replace(/\{title\}/g, app.title)
+    .slice(0, 128);
+  const act = { details, state: '', type: 0 };
+  if (automations.activeAppShowTitle && app.title && !tpl.includes('{title}')) {
+    act.state = app.title.slice(0, 128);
+  }
+  return act;
+}
+
+// ---- Pomodoro focus timer (presence with live countdown) --------------------
+let pomodoroState = { running: false, phase: null, phaseEnd: 0, cycle: 0, savedManual: null, timer: null };
+
+function startPomodoro(config) {
+  const cfg = {
+    workMin: (config && config.workMin) || (automations.pomodoro && automations.pomodoro.workMin) || 25,
+    breakMin: (config && config.breakMin) || (automations.pomodoro && automations.pomodoro.breakMin) || 5,
+    cycles: (config && config.cycles) || (automations.pomodoro && automations.pomodoro.cycles) || 4,
+  };
+  if (pomodoroState.running) stopPomodoro();
+  if (automationState.mode === 'manual') pomodoroState.savedManual = currentActivity;
+  pomodoroState.running = true;
+  pomodoroState.cycle = 1;
+  pomodoroState.cfg = cfg;
+  beginPhase('work');
+  broadcast('pomodoro-status', getPomodoroStatus());
+  log.info(`Pomodoro started: ${cfg.workMin}m work / ${cfg.breakMin}m break x ${cfg.cycles}`);
+}
+
+function beginPhase(phase) {
+  const cfg = pomodoroState.cfg;
+  const mins = phase === 'work' ? cfg.workMin : cfg.breakMin;
+  pomodoroState.phase = phase;
+  pomodoroState.phaseEnd = Date.now() + mins * 60 * 1000;
+  setActivity({
+    details: phase === 'work' ? '🍅 Focus session' : '☕ Pomodoro break',
+    state: `${mins} minute${mins === 1 ? '' : 's'} — stay on task`,
+    type: 0,
+    endTimestamp: pomodoroState.phaseEnd,
+  });
+  broadcast('pomodoro-status', getPomodoroStatus());
+}
+
+function stopPomodoro() {
+  if (pomodoroState.timer) { clearInterval(pomodoroState.timer); pomodoroState.timer = null; }
+  const wasRunning = pomodoroState.running;
+  pomodoroState.running = false;
+  pomodoroState.phase = null;
+  if (wasRunning) {
+    automationState.mode = 'manual';
+    if (pomodoroState.savedManual) {
+      setActivity(pomodoroState.savedManual);
+      broadcast('automation-status', { mode: 'manual' });
+    }
+  }
+  pomodoroState.savedManual = null;
+  broadcast('pomodoro-status', getPomodoroStatus());
+  log.info('Pomodoro stopped');
+}
+
+function getPomodoroStatus() {
+  return {
+    running: pomodoroState.running,
+    phase: pomodoroState.phase,
+    cycle: pomodoroState.cycle,
+    cycles: pomodoroState.cfg ? pomodoroState.cfg.cycles : 0,
+    endsAt: pomodoroState.phaseEnd || null,
+  };
+}
+
+function pomodoroTick() {
+  if (!pomodoroState.running || isQuitting) return;
+  if (Date.now() < pomodoroState.phaseEnd) return;
+  const cfg = pomodoroState.cfg;
+  if (pomodoroState.phase === 'work') {
+    try {
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: '🍅 Focus session complete!', body: 'Time for a break — you earned it.', icon: assetPath('icon.png') });
+        n.show();
+      }
+    } catch (e) { /* ignore */ }
+    beginPhase('break');
+  } else {
+    pomodoroState.cycle++;
+    if (pomodoroState.cycle > cfg.cycles) {
+      try {
+        if (Notification.isSupported()) {
+          const n = new Notification({ title: '🎉 Pomodoro complete!', body: `All ${cfg.cycles} focus cycles done. Great work!`, icon: assetPath('icon.png') });
+          n.show();
+        }
+      } catch (e) { /* ignore */ }
+      stopPomodoro();
+      return;
+    }
+    try {
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: '☕ Break over', body: `Focus cycle ${pomodoroState.cycle} of ${cfg.cycles} — back to work!`, icon: assetPath('icon.png') });
+        n.show();
+      }
+    } catch (e) { /* ignore */ }
+    beginPhase('work');
   }
 }
 
@@ -983,6 +1156,35 @@ async function automationTick() {
       }
     }
 
+    // ---- ACTIVE APP (what app/window is the user using) ----------------
+    if (a.activeAppEnabled && automationState.mode !== 'game' && automationState.mode !== 'media') {
+      const app = await getForegroundApp();
+      // Ignore our own app and empty titles (desktop)
+      if (app && app.process !== 'electron.exe' && app.title) {
+        if (automationState.activeAppKey !== app.name) {
+          if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
+          automationState.activeAppKey = app.name;
+          automationState.mode = 'activeapp';
+          setActivity(buildActiveAppActivity(app));
+          broadcast('automation-status', { mode: 'activeapp', app: app.name });
+        } else if (automationState.mode === 'activeapp' && automations.activeAppShowTitle) {
+          // Same app but title may have changed (e.g. new browser tab)
+          setActivity(buildActiveAppActivity(app));
+        }
+      } else if (!app && automationState.mode === 'activeapp') {
+        automationState.mode = 'manual';
+        automationState.activeAppKey = null;
+        if (automationState.savedManual) {
+          setActivity(automationState.savedManual);
+          broadcast('automation-status', { mode: 'manual' });
+        }
+      }
+    } else if (!a.activeAppEnabled && automationState.mode === 'activeapp') {
+      automationState.mode = 'manual';
+      automationState.activeAppKey = null;
+      if (automationState.savedManual) setActivity(automationState.savedManual);
+    }
+
     // ---- SCHEDULER (rotate profiles) ----------------------------------
     schedulerTick();
 
@@ -1188,6 +1390,11 @@ app.whenReady().then(async () => {
       // ignore
     }
   }, 5 * 60 * 1000);
+
+  // Pomodoro phase checker (1s tick — switches phases at boundaries)
+  setInterval(() => {
+    try { pomodoroTick(); } catch (e) { /* never crash */ }
+  }, 1000);
 
   registerGlobalShortcuts();
 
@@ -1410,6 +1617,20 @@ ipcMain.handle('reset-defaults', async () => {
   } catch (e) {
     return { success: false, error: e.message };
   }
+});
+
+ipcMain.handle('start-pomodoro', async (event, config) => {
+  startPomodoro(config);
+  return { success: true, status: getPomodoroStatus() };
+});
+
+ipcMain.handle('stop-pomodoro', async () => {
+  stopPomodoro();
+  return { success: true, status: getPomodoroStatus() };
+});
+
+ipcMain.handle('get-pomodoro-status', async () => {
+  return getPomodoroStatus();
 });
 
 ipcMain.handle('test-connection', async (event, { discordType, appId }) => {

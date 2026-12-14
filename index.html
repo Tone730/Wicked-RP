@@ -762,6 +762,74 @@
             </div>
           </div>
 
+          <!-- Active App detection -->
+          <div class="settings-section">
+            <h3 class="section-title">🪟 Active App Detection</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Show the app you're using</label>
+                <p class="setting-desc">Detects your foreground window (Chrome, VS Code, Word...) and shows it in your presence — PreMiD-lite, fully keyless. Game and music automations still take priority.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-activeapp-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-field full">
+                <label>Presence template — use {app} {title}</label>
+                <input type="text" id="auto-activeapp-template" value="📁 {app}">
+                <p class="field-hint">Example: "📁 {app}" → "📁 Google Chrome".</p>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Show window title</label>
+                <p class="setting-desc">Puts the window title on the second line — e.g. the exact page or file you have open. Turn off for privacy.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="auto-activeapp-title" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Pomodoro focus timer -->
+          <div class="settings-section">
+            <h3 class="section-title">🍅 Pomodoro Focus Timer</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Focus sessions with live countdown</label>
+                <p class="setting-desc">Your presence becomes "🍅 Focus session" with a real countdown, then switches to a break — cycles repeat automatically with notifications.</p>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Focus length (minutes)</label>
+                <input type="number" id="pomodoro-work" min="5" max="90" value="25">
+              </div>
+              <div class="form-field">
+                <label>Break length (minutes)</label>
+                <input type="number" id="pomodoro-break" min="1" max="30" value="5">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Cycles</label>
+                <input type="number" id="pomodoro-cycles" min="1" max="12" value="4">
+              </div>
+              <div class="form-field" style="justify-content:flex-end;">
+                <button class="btn btn-primary" id="btn-pomodoro-start">Start Focus</button>
+              </div>
+            </div>
+            <div class="pomodoro-status hidden" id="pomodoro-status-box">
+              <span class="pomodoro-phase" id="pomodoro-phase">🍅 Focus</span>
+              <span class="pomodoro-countdown" id="pomodoro-countdown">25:00</span>
+              <span class="pomodoro-cycle" id="pomodoro-cycle">Cycle 1/4</span>
+              <button class="btn-danger-sm" id="btn-pomodoro-stop">Stop</button>
+            </div>
+          </div>
+
           <!-- Local API -->
           <div class="settings-section">
             <h3 class="section-title">🔌 Local API &amp; Remote Control</h3>
@@ -855,6 +923,7 @@
             <input type="text" id="profile-name" placeholder="Enter profile name...">
             <button class="btn btn-primary" id="btn-save-profile" data-i18n="saveProfile">Save Profile</button>
             <button class="btn btn-outline" id="btn-restore-presets" title="Adds any missing built-in presets (Gaming, Streaming, Coding...)">Restore Presets</button>
+            <button class="btn btn-outline" id="btn-import-code" title="Paste a friend's share code to import their presence">Import Code</button>
             <input type="text" id="profile-search" placeholder="Search profiles..." style="margin-left:10px;padding:8px 12px;border-radius:8px;background:var(--input);border:1px solid var(--border);color:var(--text);font-size:12px;">
           </div>
 

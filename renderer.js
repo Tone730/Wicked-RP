@@ -794,6 +794,16 @@ const els = {
   autoBatteryTemplate: document.getElementById('auto-battery-template'),
   autoBreakToggle: document.getElementById('auto-break-toggle'),
   autoBreakHours: document.getElementById('auto-break-hours'),
+  autoActiveAppToggle: document.getElementById('auto-activeapp-toggle'),
+  autoActiveAppTemplate: document.getElementById('auto-activeapp-template'),
+  autoActiveAppTitle: document.getElementById('auto-activeapp-title'),
+  pomodoroWork: document.getElementById('pomodoro-work'),
+  pomodoroBreak: document.getElementById('pomodoro-break'),
+  pomodoroCycles: document.getElementById('pomodoro-cycles'),
+  pomodoroStatusBox: document.getElementById('pomodoro-status-box'),
+  pomodoroPhase: document.getElementById('pomodoro-phase'),
+  pomodoroCountdown: document.getElementById('pomodoro-countdown'),
+  pomodoroCycle: document.getElementById('pomodoro-cycle'),
   gameRulesList: document.getElementById('game-rules-list'),
   gameRuleProcess: document.getElementById('game-rule-process'),
   gameRuleName: document.getElementById('game-rule-name'),
@@ -1738,6 +1748,9 @@ function renderProfiles() {
         <button class="btn-ghost-sm profile-btn-fav" data-id="${profile.id}" title="${profile.favorite ? 'Unfavorite' : 'Favorite (pins to top)'}">
           ${profile.favorite ? '★' : '☆'}
         </button>
+        <button class="btn-ghost-sm profile-btn-share" data-id="${profile.id}" title="Copy share code">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        </button>
         <button class="btn-ghost-sm profile-btn-load" data-id="${profile.id}" title="${t('load')}">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.34 9.45a.5.5 0 0 1-.832.83l-9.45-3.34a.5.5 0 0 1-.832-.83l3.34-9.45a.5.5 0 0 1 1.664 0l3.34 9.45a.5.5 0 0 1 .832.83z"/></svg>
           ${t('load')}
@@ -2070,6 +2083,14 @@ async function loadAutomations() {
     if (els.autoBatteryTemplate) els.autoBatteryTemplate.value = auto.batteryTemplate || '🔋 {battery}%';
     if (els.autoBreakToggle) els.autoBreakToggle.checked = !!auto.breakReminderEnabled;
     if (els.autoBreakHours) els.autoBreakHours.value = auto.breakReminderHours || 2;
+    if (els.autoActiveAppToggle) els.autoActiveAppToggle.checked = !!auto.activeAppEnabled;
+    if (els.autoActiveAppTemplate) els.autoActiveAppTemplate.value = auto.activeAppTemplate || '📁 {app}';
+    if (els.autoActiveAppTitle) els.autoActiveAppTitle.checked = auto.activeAppShowTitle !== false;
+    if (els.pomodoroWork) els.pomodoroWork.value = (auto.pomodoro && auto.pomodoro.workMin) || 25;
+    if (els.pomodoroBreak) els.pomodoroBreak.value = (auto.pomodoro && auto.pomodoro.breakMin) || 5;
+    if (els.pomodoroCycles) els.pomodoroCycles.value = (auto.pomodoro && auto.pomodoro.cycles) || 4;
+    // Restore pomodoro box visibility if a session is running
+    wickedRP.getPomodoroStatus().then((s) => updatePomodoroBox(s)).catch(() => {});
     scheduleRules = auto.scheduleRules || [];
     renderScheduleRules();
     gameRules = auto.gameRules || [];
@@ -2127,6 +2148,14 @@ async function saveAutomationsNow() {
     batteryTemplate: els.autoBatteryTemplate ? els.autoBatteryTemplate.value.trim() : '🔋 {battery}%',
     breakReminderEnabled: els.autoBreakToggle ? els.autoBreakToggle.checked : false,
     breakReminderHours: els.autoBreakHours ? (parseInt(els.autoBreakHours.value, 10) || 2) : 2,
+    activeAppEnabled: els.autoActiveAppToggle ? els.autoActiveAppToggle.checked : false,
+    activeAppTemplate: els.autoActiveAppTemplate ? els.autoActiveAppTemplate.value.trim() : '📁 {app}',
+    activeAppShowTitle: els.autoActiveAppTitle ? els.autoActiveAppTitle.checked : true,
+    pomodoro: {
+      workMin: els.pomodoroWork ? (parseInt(els.pomodoroWork.value, 10) || 25) : 25,
+      breakMin: els.pomodoroBreak ? (parseInt(els.pomodoroBreak.value, 10) || 5) : 5,
+      cycles: els.pomodoroCycles ? (parseInt(els.pomodoroCycles.value, 10) || 4) : 4,
+    },
     weatherEnabled: els.autoWeatherToggle ? els.autoWeatherToggle.checked : false,
     weatherLat: els.autoWeatherLat ? els.autoWeatherLat.value.trim() : '',
     weatherLon: els.autoWeatherLon ? els.autoWeatherLon.value.trim() : '',
@@ -2347,6 +2376,15 @@ if (btnRestorePresets) {
   btnRestorePresets.addEventListener('click', restoreDefaultPresets);
 }
 
+// Import from share code button
+const btnImportCode = document.getElementById('btn-import-code');
+if (btnImportCode) {
+  btnImportCode.addEventListener('click', async () => {
+    const code = prompt('Paste a share code:');
+    if (code) await importShareCode(code);
+  });
+}
+
 // Full backup export/import
 function initBackup() {
   const btnExport = document.getElementById('btn-export-all');
@@ -2459,6 +2497,91 @@ async function restoreDefaultPresets() {
   }
 }
 
+// ---------------------------------------------------------------- pomodoro controls
+function updatePomodoroBox(status) {
+  if (!els.pomodoroStatusBox) return;
+  els.pomodoroStatusBox.classList.toggle('hidden', !status.running);
+  if (!status.running) return;
+  const phaseEmoji = status.phase === 'work' ? '🍅 Focus' : '☕ Break';
+  if (els.pomodoroPhase) els.pomodoroPhase.textContent = phaseEmoji;
+  if (els.pomodoroCycle) els.pomodoroCycle.textContent = `Cycle ${status.cycle}/${status.cycles}`;
+  if (status.endsAt) {
+    const remaining = Math.max(0, status.endsAt - Date.now());
+    if (els.pomodoroCountdown) {
+      els.pomodoroCountdown.textContent = fmtDuration(remaining);
+    }
+  }
+}
+
+function initPomodoro() {
+  const btnStart = document.getElementById('btn-pomodoro-start');
+  const btnStop = document.getElementById('btn-pomodoro-stop');
+  if (btnStart) {
+    btnStart.addEventListener('click', async () => {
+      const config = {
+        workMin: parseInt(els.pomodoroWork.value, 10) || 25,
+        breakMin: parseInt(els.pomodoroBreak.value, 10) || 5,
+        cycles: parseInt(els.pomodoroCycles.value, 10) || 4,
+      };
+      const result = await wickedRP.startPomodoro(config);
+      updatePomodoroBox(result.status);
+      showToast('🍅 Focus session started — presence shows a live countdown.', 'success');
+    });
+  }
+  if (btnStop) {
+    btnStop.addEventListener('click', async () => {
+      const result = await wickedRP.stopPomodoro();
+      updatePomodoroBox(result.status);
+      showToast('Pomodoro stopped — previous presence restored.', 'info');
+    });
+  }
+  // Live countdown + phase updates
+  wickedRP.onPomodoroStatus((s) => updatePomodoroBox(s));
+  setInterval(async () => {
+    try {
+      const s = await wickedRP.getPomodoroStatus();
+      updatePomodoroBox(s);
+    } catch (e) { /* ignore */ }
+  }, 1000);
+}
+
+// ---------------------------------------------------------------- share codes
+function initShareCodes() {
+  const list = document.getElementById('profiles-list');
+  if (!list) return;
+
+  // Delegate clicks on Share buttons
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.profile-btn-share');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const profile = profiles.find((p) => p.id === id);
+    if (!profile) return;
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ n: profile.name, a: profile.activity }))));
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Share code copied — send it to a friend!', 'success');
+    } catch (err) {
+      showToast('Failed to copy share code.', 'error');
+    }
+  });
+}
+
+async function importShareCode(code) {
+  try {
+    const json = decodeURIComponent(escape(atob(code.trim())));
+    const data = JSON.parse(json);
+    if (!data.n || !data.a) throw new Error('bad code');
+    const id = 'profile-' + Date.now();
+    profiles.push({ id, name: data.n + ' (shared)', activity: data.a, createdAt: Date.now() });
+    await saveSettings({ profiles });
+    renderProfiles();
+    showToast(`Imported "${data.n}" from share code.`, 'success');
+  } catch (e) {
+    showToast('Invalid share code.', 'error');
+  }
+}
+
 // ---------------------------------------------------------------- helpers
 async function saveSettings(partial) {
   const settings = await wickedRP.getStoredSettings();
@@ -2507,6 +2630,8 @@ function storeSettingsFlag(key, value) {
     initCountdownButtons();
     initBackup();
     initCustomization();
+    initPomodoro();
+    initShareCodes();
     loadHistory();
     showView('presence');
     updatePreview(readForm(), rpcConnected);

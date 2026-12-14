@@ -51,6 +51,16 @@ contextBridge.exposeInMainWorld('wickedRP', {
   importAll: (data) => ipcRenderer.invoke('import-all', data),
   resetDefaults: () => ipcRenderer.invoke('reset-defaults'),
 
+  // Pomodoro focus timer
+  startPomodoro: (config) => ipcRenderer.invoke('start-pomodoro', config),
+  stopPomodoro: () => ipcRenderer.invoke('stop-pomodoro'),
+  getPomodoroStatus: () => ipcRenderer.invoke('get-pomodoro-status'),
+  onPomodoroStatus: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('pomodoro-status', handler);
+    return () => ipcRenderer.removeListener('pomodoro-status', handler);
+  },
+
   // Profiles import/export
   exportProfiles: () => ipcRenderer.invoke('export-profiles'),
   importProfiles: (data) => ipcRenderer.invoke('import-profiles', data),
