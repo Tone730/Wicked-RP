@@ -17,3 +17,9 @@ test('avatar/profile/summary',()=>{const u={id:'123456789012345678',username:'wi
  assert.equal(a.accountSummary([{...inst,name:'Discord',connected:true}],'discord').connected,1);});
 const {nameChangeAllowed,guardNameChange}=require('../lib/accounts');
 test('name change off by default protects rare username',()=>{assert.equal(nameChangeAllowed({}),false);assert.equal(nameChangeAllowed(),false);const g=guardNameChange({},'newname','rareuser');assert.equal(g.ok,false);assert.equal(g.name,'rareuser');assert.equal(guardNameChange({nameChangeEnabled:true},'New','rare').ok,true);});
+test('registry dedupes same user id across pipes, label shows pipe',()=>{
+ const inst=[{id:'discord',name:'Discord',connected:true,pipe:0,user:{id:'1',username:'main',displayName:'Main'}},
+ {id:'discordptb',name:'Discord PTB',connected:true,pipe:0,user:{id:'1',username:'main',displayName:'Main'}},
+ {id:'discordcanary',name:'Discord Canary',connected:true,pipe:2,user:{id:'2',username:'alt',displayName:'Alt'}}];
+ const r=a.registry(inst);assert.equal(r.length,2);
+ assert.match(r[0].label,/pipe 0/);assert.match(r[1].label,/Alt.*pipe 2/);});

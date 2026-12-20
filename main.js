@@ -19,7 +19,7 @@ const chokidar = require('chokidar');
 const core = require('./lib/core');
 const features = require('./lib/features');
 const accounts = require('./lib/accounts');
-const { DiscordIpcClient, pickPipe } = require('./lib/discord-ipc');
+const { DiscordIpcClient, pickPipe, PipeAllocator } = require('./lib/discord-ipc');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -83,6 +83,8 @@ let globalShortcutsRegistered = false;
 let activeDiscordTypes = []; // currently connected Discord types
 let loginFailures = {};      // type -> timestamp until which we skip re-login attempts (backoff)
 let connectingTypes = {};    // types with a connection attempt currently in flight
+const pipeAllocator = new PipeAllocator(); // pipe -> discordType, claimed synchronously
+let connectChain = Promise.resolve();     // serialize connects: one client at a time
 
 // ---------------------------------------------------------------- Discord detection
 const DISCORD_INSTANCES = [
@@ -152,13 +154,13 @@ function tryPipeConnect(pipeBase, pipeNum, timeout = 500) {
   });
 }
 
-async function findAvailablePipe(inst) {
-  const used = Object.values(rpcClients).map((c) => c.pipeNum).filter((n) => n != null);
+async function probeAvailablePipes(inst, exclude = new Set()) {
   const available = [];
   for (let i = 0; i < 10; i++) {
+    if (exclude.has(i) || pipeAllocator.ownerOf(i)) continue;
     try { await tryPipeConnect(inst.pipeBase, i); available.push(i); } catch (e) { /* not listening */ }
   }
-  return pickPipe(available, used);
+  return available;
 }
 
 // ---------------------------------------------------------------- media server
@@ -427,101 +429,134 @@ function connectDiscord(discordType, appId) {
     log.info(`Discord RPC already connected for ${discordType}`);
     return rpcClients[discordType];
   }
-
   const inst = DISCORD_INSTANCES.find((i) => i.id === discordType);
   if (!inst || !core.isAppId(appId)) { log.error(`Invalid Discord connection request: ${discordType}`); return null; }
-  if (connectingTypes[discordType]) return null;
+  if (connectingTypes[discordType]) return rpcClients[discordType] || null;
   connectingTypes[discordType] = true;
+  if (!rpcClients[discordType]) rpcClients[discordType] = { client: null, connected: false, appId, user: null, pipeNum: null };
+  rpcClients[discordType].appId = appId;
+  // Serialize: Stable, PTB and Canary must claim pipes one at a time.
+  // Connecting them concurrently is what made all three read pipe 0 and
+  // show the same account three times.
+  connectChain = connectChain.then(() => connectDiscordAttempt(discordType, appId, inst, new Set()))
+    .catch((err) => log.error(`Connect chain error for ${discordType}:`, err.message));
+  return rpcClients[discordType];
+}
 
-  const client = new DiscordIpcClient();
-  rpcClients[discordType] = { client, connected: false, appId, user: null, pipeNum: null };
-
-  client.on('ready', () => {
-    if(rpcClients[discordType]) rpcClients[discordType].connected = true; resetReconnect();
-    rpcConnected = true;
+async function connectDiscordAttempt(discordType, appId, inst, triedPipes) {
+  const available = await probeAvailablePipes(inst, triedPipes);
+  const pipeNum = pipeAllocator.claim(discordType, available);
+  if (pipeNum === null) {
+    log.error(`No available IPC pipe for ${discordType} (tried: ${[...triedPipes].join(',') || 'none'})`);
+    broadcast('rpc-error', { message: `No IPC pipe available for ${inst.name}`, discordType });
+    loginFailures[discordType] = Date.now() + 60000;
     delete connectingTypes[discordType];
-    delete loginFailures[discordType];
-    if (!activeDiscordTypes.includes(discordType)) activeDiscordTypes.push(discordType);
-    // Capture the connected Discord account
+    return;
+  }
+  const client = new DiscordIpcClient();
+  rpcClients[discordType] = { client, connected: false, appId, user: null, pipeNum };
+  let settled = false;
+  client.on('ready', () => {
     const user = client.user ? {
       id: client.user.id,
       username: client.user.username,
       discriminator: client.user.discriminator || '0',
       displayName: client.user.displayName || client.user.globalName || client.user.username,
     } : null;
-    if (rpcClients[discordType]) rpcClients[discordType].user = user;
-    log.info(`Discord RPC ready for ${discordType}${user ? ` as ${user.displayName}` : ''}`);
-    broadcast('rpc-status', { connected: true, discordType, appId, user, instances: getConnectedInstances() });
-    if (currentActivity) {
-      setActivity(currentActivity, discordType);
-    }
-  });
-
-  client.on('disconnected', () => {
-    if(rpcClients[discordType]) rpcClients[discordType].connected = false;
-    delete connectingTypes[discordType];
-    activeDiscordTypes = activeDiscordTypes.filter((t) => t !== discordType);
-    log.warn(`Discord RPC disconnected for ${discordType}`);
-    if (activeDiscordTypes.length === 0) {
-      rpcConnected = false;
-      broadcast('rpc-status', { connected: false, instances: [] });
-    } else {
-      broadcast('rpc-status', { connected: true, discordType, connected: false, instances: getConnectedInstances() });
-    }
-    scheduleReconnect();
-  });
-
-  client.on('error', (err) => {
-    log.error(`Discord RPC error for ${discordType}:`, err.message);
-    broadcast('rpc-error', { message: err.message, discordType });
-  });
-
-  // Find available pipe and connect
-  findAvailablePipe(inst).then((pipeNum) => {
-    if (pipeNum === null) {
-      log.error(`No available IPC pipe for ${discordType}`);
-      broadcast('rpc-error', { message: `No IPC pipe available for ${inst.name}`, discordType });
-      loginFailures[discordType] = Date.now() + 60000;
-      delete connectingTypes[discordType];
+    // Dedupe by user id: same account on another pipe means this pipe is
+    // not a distinct client — drop it and try the next pipe.
+    const dupe = user && Object.entries(rpcClients).find(([t, c]) =>
+      t !== discordType && c.connected && c.user && String(c.user.id) === String(user.id));
+    if (dupe) {
+      log.warn(`${discordType} pipe ${pipeNum} is duplicate account @${user.username} (already on ${dupe[0]} pipe ${dupe[1].pipeNum}); trying next pipe`);
+      settled = true;
+      try { client.destroy(); } catch (e) {}
+      pipeAllocator.releasePipe(pipeNum, discordType);
+      triedPipes.add(pipeNum);
+      rpcClients[discordType] = { client: null, connected: false, appId, user: null, pipeNum: null };
+      connectDiscordAttempt(discordType, appId, inst, triedPipes)
+        .catch((err) => { delete connectingTypes[discordType]; log.error(`Duplicate-pipe retry failed for ${discordType}:`, err.message); });
       return;
     }
-    if (rpcClients[discordType]) rpcClients[discordType].pipeNum = pipeNum;
-    client.login({ clientId: appId, pipe: pipeNum }).catch((err) => {
-      log.error(`Failed to login to Discord RPC for ${discordType}:`, err.message);
-      broadcast('rpc-error', { message: err.message, discordType });
-      // Back off: don't hammer a Discord that refuses RPC (e.g. Canary with no pipe)
-      loginFailures[discordType] = Date.now() + 60000;
-      delete connectingTypes[discordType];
-      if(rpcClients[discordType]) rpcClients[discordType].connected = false;
-      broadcast('rpc-status', { connected: activeDiscordTypes.length>0, instances: getConnectedInstances() });
-    });
-  }).catch((err) => {
+    settled = true;
+    if (rpcClients[discordType]) { rpcClients[discordType].connected = true; rpcClients[discordType].user = user; }
+    resetReconnect();
+    rpcConnected = true;
     delete connectingTypes[discordType];
-    log.error(`Pipe detection failed for ${discordType}:`, err.message);
+    delete loginFailures[discordType];
+    if (!activeDiscordTypes.includes(discordType)) activeDiscordTypes.push(discordType);
+    log.info(`Discord RPC ready for ${discordType} on pipe ${pipeNum}${user ? ` as ${user.displayName} (@${user.username})` : ''}`);
+    broadcast('rpc-status', { connected: true, discordType, appId, user, instances: getConnectedInstances() });
+    if (currentActivity && store.get('selectedDiscordType', 'discord') === discordType) {
+      setActivity(currentActivity, discordType).catch(() => {});
+    }
   });
-
-  return rpcClients[discordType];
+  client.on('disconnected', () => {
+    if (!settled) return; // duplicate-retry path handles its own cleanup
+    if (rpcClients[discordType] && rpcClients[discordType].client === client) {
+      rpcClients[discordType].connected = false;
+      pipeAllocator.releasePipe(pipeNum, discordType);
+    }
+    delete connectingTypes[discordType];
+    activeDiscordTypes = activeDiscordTypes.filter((t) => t !== discordType);
+    log.warn(`Discord RPC disconnected for ${discordType} (pipe ${pipeNum})`);
+    rpcConnected = activeDiscordTypes.length > 0;
+    broadcast('rpc-status', { connected: rpcConnected, discordType, instances: getConnectedInstances() });
+    scheduleReconnect();
+  });
+  client.on('error', (err) => {
+    log.error(`Discord RPC error for ${discordType} pipe ${pipeNum}:`, err.message);
+  });
+  try {
+    await client.login({ clientId: appId, pipe: pipeNum });
+  } catch (err) {
+    if (settled) return;
+    settled = true;
+    log.error(`Failed to login to Discord RPC for ${discordType} pipe ${pipeNum}:`, err.message);
+    broadcast('rpc-error', { message: err.message, discordType });
+    loginFailures[discordType] = Date.now() + 60000;
+    delete connectingTypes[discordType];
+    pipeAllocator.releasePipe(pipeNum, discordType);
+    if (rpcClients[discordType]) rpcClients[discordType].connected = false;
+    broadcast('rpc-status', { connected: activeDiscordTypes.length > 0, instances: getConnectedInstances() });
+  }
 }
 
 function getConnectedInstances() {
-  return activeDiscordTypes.map((t) => {
+  const list = activeDiscordTypes.map((t) => {
     const inst = DISCORD_INSTANCES.find((i) => i.id === t);
     const user = rpcClients[t]?.user || null;
-    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false, pipe: rpcClients[t]?.pipeNum ?? null, user, label: accounts.accountLabel({ name: inst ? inst.name : t, user }) };
+    const pipe = rpcClients[t]?.pipeNum ?? null;
+    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false, pipe, user, label: accounts.accountLabel({ name: inst ? inst.name : t, user, pipe }) };
   });
+  return accounts.registry(list);
 }
 
-async function setActivity(activity, discordType = null) {
+async function setActivity(activity, discordType = null, opts = {}) {
   activity = core.sanitizeActivity(activity);
   currentActivity = activity;
   recordPresenceStart(activity);
-  const selected=store.get('selectedDiscordType','discord'); const typesToUpdate = discordType ? [discordType] : (activeDiscordTypes.includes(selected)?[selected]:activeDiscordTypes.slice(0,1));
+  const selected = store.get('selectedDiscordType', 'discord');
+  const typesToUpdate = discordType ? [discordType]
+    : (activeDiscordTypes.includes(selected) ? [selected] : activeDiscordTypes.slice(0, 1));
+  const applied = [];
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
     if (!clientData || !clientData.connected || !clientData.client) continue;
-    try { await clientData.client.setActivity(core.rpcActivity(activity)); }
-    catch (err) { log.error(`Failed to set activity for ${type}:`, err.message); broadcast('rpc-error', { message: err.message, discordType: type }); throw err; }
+    try {
+      await clientData.client.setActivity(core.rpcActivity(activity));
+      applied.push(type);
+      log.info(`Presence applied to ${type} pipe ${clientData.pipeNum} as @${clientData.user?.username || '?'}: ${activity.details || activity.state}`);
+    } catch (err) {
+      log.error(`Failed to set activity for ${type}:`, err.message);
+      broadcast('rpc-error', { message: err.message, discordType: type });
+      throw err;
+    }
   }
+  if (!applied.length && opts.requireConnected) {
+    throw new Error('Not connected to Discord yet — open Discord, wait for the account to show, then Apply again. Presence is saved and will apply on connect.');
+  }
+  return { applied };
 }
 
 function clearActivity() {
@@ -546,6 +581,7 @@ function disconnectDiscord(discordType = null) {
     if (clientData && clientData.client) {
       try { clientData.client.destroy(); } catch (e) { /* ignore */ }
       clientData.connected = false;
+      pipeAllocator.release(type);
       delete rpcClients[type];
     }
   }
@@ -1454,9 +1490,27 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
 
 ipcMain.handle('set-presence', async (event, activity) => {
   const v=core.validateActivity(activity); if(!v.valid) return {success:false,error:v.message};
-  try{await setActivity(v.activity);}catch(e){return{success:false,error:e.message};} activity=v.activity;
+  activity=v.activity;
+  // Presence is bound to the Application ID used at handshake. If the form
+  // carries a different app id, reconnect the selected client with it first
+  // or Discord shows the presence under the wrong app (or not at all).
+  const selected=store.get('selectedDiscordType','discord');
+  const wantAppId=activity.appId||store.get('discordAppId',DEFAULT_DISCORD_APP_ID);
+  if(!core.isAppId(wantAppId)) return {success:false,error:'Application ID must be 17-20 digits.'};
+  if(rpcClients[selected]?.connected && String(rpcClients[selected].appId)!==String(wantAppId)){
+    store.set('discordAppId',String(wantAppId));
+    disconnectDiscord(selected);
+    delete loginFailures[selected];
+    connectDiscord(selected,String(wantAppId));
+    for(let i=0;i<50 && !rpcClients[selected]?.connected;i++) await new Promise(r=>setTimeout(r,200));
+    if(!rpcClients[selected]?.connected) return {success:false,error:'Reconnecting with that Application ID timed out — check the ID and that Discord is open.'};
+  } else if(activity.appId) store.set('discordAppId',String(activity.appId));
+  let result;
+  try{result=await setActivity(activity,null,{requireConnected:true});}
+  catch(e){broadcast('presence-updated',{activity});return{success:false,error:e.message,saved:true};}
   broadcast('presence-updated', { activity });
-  return { success: true };
+  const conn=getConnectedInstances().find(c=>result.applied.includes(c.id));
+  return { success: true, applied: result.applied, account: conn?conn.label:null };
 });
 
 ipcMain.handle('clear-presence', async (event) => {

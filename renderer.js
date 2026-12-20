@@ -1056,7 +1056,7 @@ function validateForm(activity) {
   if (activity.type===1 && !/^https?:\/\//i.test(activity.streamUrl||'')) return {valid:false,message:'Streaming needs a valid http(s) URL.'};
   for(const b of activity.buttons||[]) if(!b.label||!/^https?:\/\//i.test(b.url||'')) return {valid:false,message:'Each button needs a label and valid http(s) URL.'};
   if((activity.partySize||activity.partyMax)&&(!activity.partyMax||activity.partySize>activity.partyMax)) return {valid:false,message:'Party size cannot exceed party max.'};
-  if (activity.appId && !/^\d{18,19}$/.test(activity.appId)) {
+  if (activity.appId && !/^\d{17,20}$/.test(activity.appId)) {
     return { valid: false, message: t('invalidAppId') };
   }
   if (activity.startTimestamp && isNaN(activity.startTimestamp)) {
@@ -1477,7 +1477,7 @@ wickedRP.onPresenceCleared(() => {
 // ---------------------------------------------------------------- connect / disconnect
 els.btnConnect.addEventListener('click', async () => {
   const appId = els.discordAppId.value.trim();
-  if (!/^\d{18,19}$/.test(appId)) {
+  if (!/^\d{17,20}$/.test(appId)) {
     showToast(t('invalidAppId'), 'error');
     return;
   }
@@ -1525,7 +1525,7 @@ const btnReconnect = document.getElementById('btn-reconnect');
 if (btnReconnect) {
   btnReconnect.addEventListener('click', async () => {
     const appId = els.discordAppId.value.trim();
-    if (!/^\d{18,19}$/.test(appId)) {
+    if (!/^\d{17,20}$/.test(appId)) {
       showToast(t('invalidAppId'), 'error');
       return;
     }
@@ -1544,7 +1544,7 @@ const btnTestConnection = document.getElementById('btn-test-connection');
 if (btnTestConnection) {
   btnTestConnection.addEventListener('click', async () => {
     const appId = els.discordAppId.value.trim();
-    if (!/^\d{18,19}$/.test(appId)) {
+    if (!/^\d{17,20}$/.test(appId)) {
       showToast(t('invalidAppId'), 'error');
       return;
     }
@@ -1581,7 +1581,7 @@ const btnOpenAssetsPage = document.getElementById('btn-open-assets-page');
 if (btnOpenAssetsPage) {
   btnOpenAssetsPage.addEventListener('click', () => {
     const appId = els.discordAppId.value.trim() || DEFAULT_APP_ID;
-    if (!/^\d{18,19}$/.test(appId)) {
+    if (!/^\d{17,20}$/.test(appId)) {
       showToast(t('invalidAppId'), 'error');
       return;
     }
