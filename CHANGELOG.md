@@ -12,3 +12,8 @@
 - Playlists, per-account schedules, streamer mode, QR share, marketplace, history
 - Game library, calendar focus, stats, pack install, live templates, onboarding
 - Tests 47/47
+
+## 3.2.0
+- Visual overhaul: gradients, glass, glow, pulse, toasts
+- Suggestions, conflicts, versions, themes, i18n, health
+- Tests 52/52
