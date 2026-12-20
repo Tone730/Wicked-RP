@@ -1,0 +1,10 @@
+'use strict';const test=require('node:test');const assert=require('node:assert/strict');const m=require('../lib/media-presence');
+test('classify gif/video/page',()=>{assert.equal(m.classifyMedia('https://x.test/a.gif').animated,true);
+ assert.equal(m.classifyMedia('https://x.test/clip.mp4').kind,'video');
+ assert.equal(m.classifyMedia('https://giphy.com/gifs/abc').kind,'gif-page');});
+test('apply gif + clip button',()=>{const g=m.applyMedia({details:'Hi'},'https://x.test/a.gif');
+ assert.equal(g.activity.largeImageKey,'https://x.test/a.gif');
+ const v=m.applyMedia({details:'Hi'},'https://x.test/clip.mp4');
+ assert.equal(v.mode,'clip-button');assert.equal(v.activity.buttons[0].label,'▶ Watch Clip');});
+test('clip plan bounded',()=>{const p=m.clipPlan('in.mp4',{duration:99,width:9999,fps:99});
+ assert.equal(p.duration,15);assert.equal(p.width,1024);assert.equal(p.fps,30);});
