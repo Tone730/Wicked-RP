@@ -1,0 +1,7 @@
+'use strict';const test=require('node:test');const assert=require('node:assert/strict');const f=require('../lib/features');
+function gif(){const b=Buffer.alloc(13+8+1+2+1+1);b.write('GIF89a');b.writeUInt16LE(2,6);b.writeUInt16LE(2,8);let i=13;b[i++]=0x21;b[i++]=0xf9;b[i++]=4;b[i++]=0;b.writeUInt16LE(10,i);i+=2;b[i++]=0;b[i++]=0;b[i++]=0x2c;i+=8;b[i++]=0;b[i++]=2;b[i++]=0;b[i++]=0x3b;return b.subarray(0,i);}
+test('templates incl animated + coding',()=>{assert.ok(f.TEMPLATES.some(t=>t.group==='Animated'));assert.ok(f.TEMPLATES.some(t=>t.group==='Coding'));});
+test('asset advice honest portal vs external gif',()=>{assert.equal(f.assetAdvice({url:'https://x.test/a.gif'}).mode,'external-animated');assert.match(f.assetAdvice({key:'logo'}).message,/animation is not supported/);});
+test('gif parse',()=>{const g=f.parseGif(gif());assert.equal(g.width,2);assert.equal(g.frames,1);assert.equal(g.totalDelayMs,100);});
+test('clip args bounded',()=>{const a=f.clipToGifArgs('in.mp4','out.gif',{duration:99,width:9999,fps:99});assert.ok(a.includes('15'));assert.ok(a.join(' ').includes('fps=30'));});
+test('css/plugin/hotkey/token/rotation',()=>{assert.equal(f.sanitizeCss('@import "x"').ok,false);assert.equal(f.validatePlugin({id:'x',name:'X',templates:[{name:'T',activity:{details:'Hi'}}]}).ok,true);assert.equal(f.validateHotkey('CommandOrControl+Alt+1'),true);assert.equal(f.tokenOk('a','a'),true);assert.equal(f.nextRotation(['a','b'],1).value,'b');});

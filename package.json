@@ -32,7 +32,7 @@
     "pack": "electron-builder --dir",
     "dist": "electron-builder -w",
     "test": "node --test test/*.test.js",
-    "check": "node --check main.js && node --check renderer.js && node --check preload.js && node --check lib/core.js"
+    "check": "node --check main.js && node --check renderer.js && node --check preload.js && node --check lib/core.js && node --check lib/features.js && node --check cli.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -60,7 +60,9 @@
       "style.css",
       "assets/**",
       "node_modules/**",
-      "lib/**"
+      "lib/**",
+      "cli.js",
+      "docs/**"
     ],
     "extraMetadata": {},
     "win": {
@@ -87,5 +89,8 @@
   },
   "allowScripts": {
     "electron@31.7.7": true
+  },
+  "bin": {
+    "wicked-rp": "cli.js"
   }
 }

@@ -2329,3 +2329,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 
 kbd:focus-visible { outline: 2px solid var(--accent); }
+
+/* Enhance */
+#view-enhance input[type=text],#view-enhance input[type=number],#view-enhance textarea,#view-enhance select{background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px}
+#enh-templates .preset-card{min-height:64px}
