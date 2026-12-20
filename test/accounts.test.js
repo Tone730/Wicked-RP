@@ -1,0 +1,17 @@
+'use strict';const test=require('node:test');const assert=require('node:assert/strict');const a=require('../lib/accounts');
+test('detects all discord clients',()=>{const d=a.detectClients(['Discord.exe','DiscordPTB.exe','DiscordCanary.exe','DiscordDevelopment.exe']);
+ assert.equal(d.filter(c=>c.running).length,4);});
+test('ready user parse + label',()=>{const u=a.parseReadyUser({user:{id:'123',username:'wick',global_name:'Wick'}});
+ assert.equal(u.displayName,'Wick');
+ assert.equal(a.accountLabel({name:'Discord Canary',user:u}),'Discord Canary — Wick (@wick)');});
+test('switch shows correct account',()=>{const inst=[{id:'discord',name:'Discord',connected:true,user:{id:'1',username:'main',displayName:'Main'}},
+ {id:'discordcanary',name:'Discord Canary',connected:true,user:{id:'2',username:'alt',displayName:'Alt'}}];
+ const s=a.switchTarget(inst,'discordcanary');assert.equal(s.ok,true);assert.match(s.message,/Alt/);
+ assert.deepEqual(a.applyTargets(inst,'discordcanary'),['discordcanary']);
+ assert.deepEqual(a.applyTargets(inst,'discord',true),['discord','discordcanary']);});
+test('switch missing client errors clearly',()=>{assert.equal(a.switchTarget([],'discordptb').ok,false);});
+test('avatar/profile/summary',()=>{const u={id:'123456789012345678',username:'wick',avatar:'abc'};
+ assert.match(a.avatarUrl(u),/cdn\.discordapp\.com\/avatars/);
+ const inst={id:'discord',user:u};const asg=a.assignProfile({},inst,'p1');
+ assert.equal(a.profileForAccount(asg,inst),'p1');
+ assert.equal(a.accountSummary([{...inst,name:'Discord',connected:true}],'discord').connected,1);});
