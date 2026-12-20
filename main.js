@@ -19,6 +19,7 @@ const chokidar = require('chokidar');
 const core = require('./lib/core');
 const features = require('./lib/features');
 const accounts = require('./lib/accounts');
+const { DiscordIpcClient, pickPipe } = require('./lib/discord-ipc');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -152,13 +153,12 @@ function tryPipeConnect(pipeBase, pipeNum, timeout = 500) {
 }
 
 async function findAvailablePipe(inst) {
+  const used = Object.values(rpcClients).map((c) => c.pipeNum).filter((n) => n != null);
+  const available = [];
   for (let i = 0; i < 10; i++) {
-    try {
-      await tryPipeConnect(inst.pipeBase, i);
-      return i;
-    } catch (e) { /* try next */ }
+    try { await tryPipeConnect(inst.pipeBase, i); available.push(i); } catch (e) { /* not listening */ }
   }
-  return null;
+  return pickPipe(available, used);
 }
 
 // ---------------------------------------------------------------- media server
@@ -434,8 +434,8 @@ function connectDiscord(discordType, appId) {
   if (connectingTypes[discordType]) return null;
   connectingTypes[discordType] = true;
 
-  const client = new Client({ transport: 'ipc' });
-  rpcClients[discordType] = { client, connected: false, appId, user: null };
+  const client = new DiscordIpcClient();
+  rpcClients[discordType] = { client, connected: false, appId, user: null, pipeNum: null };
 
   client.on('ready', () => {
     if(rpcClients[discordType]) rpcClients[discordType].connected = true; resetReconnect();
@@ -486,8 +486,8 @@ function connectDiscord(discordType, appId) {
       delete connectingTypes[discordType];
       return;
     }
-    // discord-rpc uses pipe number via options
-    client.login({ clientId: appId }).catch((err) => {
+    if (rpcClients[discordType]) rpcClients[discordType].pipeNum = pipeNum;
+    client.login({ clientId: appId, pipe: pipeNum }).catch((err) => {
       log.error(`Failed to login to Discord RPC for ${discordType}:`, err.message);
       broadcast('rpc-error', { message: err.message, discordType });
       // Back off: don't hammer a Discord that refuses RPC (e.g. Canary with no pipe)
