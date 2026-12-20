@@ -1247,7 +1247,7 @@ setInterval(renderPreviewElapsed, 1000);
 let tempRestoreTimer = null;
 let tempRestoreActivity = null;
 
-function applyPresence() {
+async function applyPresence() {
   const activity = readForm();
   const validation = validateForm(activity);
   if (!validation.valid) {
@@ -1276,7 +1276,9 @@ function applyPresence() {
     showToast(t('presenceApplied'), 'success');
   }
 
-  wickedRP.setPresence(activity);
+  const res = await wickedRP.setPresence(activity);
+  if (res && res.success===false) { showToast(res.error||'Discord rejected presence — check account is connected','error'); return; }
+  if (!rpcConnected) showToast('Saved — will show when Discord connects. Open Discord first.','info');
   updatePreview(activity, rpcConnected);
   advanceGettingStarted();
 }
@@ -1719,7 +1721,7 @@ function renderDiscordInstances() {
     const conn = connectedInstances.find((i) => i.id === d.id);
     const label = conn?.label || d.name;
     const active = d.id === selectedDiscordType;
-    return `<button class="discord-account-btn" data-type="${d.id}" style="margin:2px;padding:6px 10px;border-radius:8px;cursor:pointer;${active ? 'outline:2px solid var(--success);font-weight:bold;' : ''}">${active ? '● ' : ''}${label}${conn?.connected ? '' : ' (click to connect)'}</button>`;
+    return `<button class="discord-account-btn" data-type="${d.id}" style="margin:2px;padding:6px 10px;border-radius:8px;cursor:pointer;${active ? 'outline:2px solid var(--success);font-weight:bold;' : ''}">${active ? '● ' : ''}${escapeHtml(label)}${conn?.connected ? '' : ' (click to connect)'}</button>`;
   }).join('');
   statusEl.style.display = 'block';
   statusEl.querySelectorAll('.discord-account-btn').forEach((btn) => {
@@ -1727,11 +1729,12 @@ function renderDiscordInstances() {
       const result = await wickedRP.switchDiscordAccount(btn.dataset.type);
       if (result?.ok) { selectedDiscordType = result.selectedId; showToast(result.message, 'success'); }
       else showToast(result?.error || 'Could not switch account', 'error');
-      setTimeout(loadDiscordInstances, 1200);
+      loadDiscordInstances(); setTimeout(loadDiscordInstances, 1500);
     });
   });
 }
 
+setInterval(()=>{ if(document.visibilityState==='visible') loadDiscordInstances(); }, 10000);
 function selectDiscordType(type) {
   selectedDiscordType = type;
   wickedRP.saveSelectedDiscordType(type);
@@ -2634,19 +2637,28 @@ function storeSettingsFlag(key, value) { saveSettings({[key]:value}); }
 // Editable profile name (updates the Discord profile preview instantly)
 const dprofileNameInput = document.getElementById('dprofile-name-input');
 const dprofileDisplayName = document.getElementById('dprofile-displayname');
+const nameChangeToggle = document.getElementById('name-change-toggle');
+const nameChangeOn = () => !!(nameChangeToggle && nameChangeToggle.checked);
+if (nameChangeToggle) { try { nameChangeToggle.checked = localStorage.getItem('wickedRP.nameChangeEnabled')==='1'; } catch(e){}
+  if (dprofileNameInput) dprofileNameInput.disabled = !nameChangeToggle.checked;
+  nameChangeToggle.addEventListener('change', () => { try{localStorage.setItem('wickedRP.nameChangeEnabled', nameChangeToggle.checked?'1':'0');}catch(e){}
+    if (dprofileNameInput) dprofileNameInput.disabled = !nameChangeToggle.checked;
+    showToast(nameChangeToggle.checked?'Name changes ON':'Name changes OFF — username protected','info'); }); }
 if (dprofileNameInput && dprofileDisplayName) {
   dprofileNameInput.addEventListener('input', () => {
+    if (!nameChangeOn()) return;
     dprofileDisplayName.textContent = dprofileNameInput.value.trim() || 'Your Name';
   });
   // Restore saved preview name
   try {
     const savedName = localStorage.getItem('wickedRP.displayName');
-    if (savedName) {
+    if (savedName && nameChangeOn()) {
       dprofileNameInput.value = savedName;
       dprofileDisplayName.textContent = savedName;
     }
   } catch (e) {}
   dprofileNameInput.addEventListener('change', () => {
+    if (!nameChangeOn()) return;
     try { localStorage.setItem('wickedRP.displayName', dprofileNameInput.value); } catch (e) {}
   });
 }

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="easy-steps" style="padding:10px 16px;background:rgba(88,101,242,.15);font-size:14px;text-align:center"><b>Easy:</b> 1) Open Discord &nbsp;→&nbsp; 2) Pick your account below &nbsp;→&nbsp; 3) Type what you're doing &nbsp;→&nbsp; 4) Hit <b>Apply Presence</b>. Done.</div>
   <div class="app">
     <!-- Sidebar -->
     <aside class="sidebar">
@@ -174,8 +175,9 @@
                   <span class="dprofile-tag" id="dprofile-account">@wickedmenu</span>
                 </div>
                 <div class="dprofile-edit-name">
+                  <label><input type="checkbox" id="name-change-toggle"> Allow name changes (off = username protected)</label>
                   <label>Display name</label>
-                  <input type="text" id="dprofile-name-input" maxlength="32" placeholder="John Wick" value="">
+                  <input type="text" id="dprofile-name-input" maxlength="32" placeholder="John Wick" value="" disabled>
                 </div>
               </div>
               <div class="dprofile-edit-fields">

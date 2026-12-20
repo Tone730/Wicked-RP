@@ -24,7 +24,7 @@ const { execFile } = require('child_process');
 
 const store = new Store();
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
+app.on('second-instance', () => { if (!mainWindow) createMainWindow(); else { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
 
 // ---------------------------------------------------------------- constants
 const DEFAULT_DISCORD_APP_ID = '1573677093601017927';
@@ -135,7 +135,7 @@ function tryPipeConnect(pipeBase, pipeNum, timeout = 500) {
       socket.destroy();
       reject(new Error('timeout'));
     }, timeout);
-    socket.connect(pipeBase + pipeNum, 'localhost', () => {
+    socket.connect(pipeBase + pipeNum, () => {
       clearTimeout(timer);
       socket.end();
       resolve(pipeNum);
@@ -407,9 +407,8 @@ function createMainWindow() {
     mainWindow.show();
   });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  mainWindow.on('close', (e) => { if (!isQuitting && store.get('minimizeToTray', true)) { e.preventDefault(); mainWindow.hide(); } });
+  mainWindow.on('closed', () => { mainWindow = null; });
 
   mainWindow.on('resize', () => saveWindowState(mainWindow));
   mainWindow.on('move', () => saveWindowState(mainWindow));
@@ -448,7 +447,7 @@ function connectDiscord(discordType, appId) {
       id: client.user.id,
       username: client.user.username,
       discriminator: client.user.discriminator || '0',
-      displayName: client.user.globalName || client.user.username,
+      displayName: client.user.displayName || client.user.globalName || client.user.username,
     } : null;
     if (rpcClients[discordType]) rpcClients[discordType].user = user;
     log.info(`Discord RPC ready for ${discordType}${user ? ` as ${user.displayName}` : ''}`);
@@ -508,22 +507,20 @@ function getConnectedInstances() {
   return activeDiscordTypes.map((t) => {
     const inst = DISCORD_INSTANCES.find((i) => i.id === t);
     const user = rpcClients[t]?.user || null;
-    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false, user, label: accounts.accountLabel({ name: inst ? inst.name : t, user }) };
+    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false, pipe: rpcClients[t]?.pipeNum ?? null, user, label: accounts.accountLabel({ name: inst ? inst.name : t, user }) };
   });
 }
 
-function setActivity(activity, discordType = null) {
+async function setActivity(activity, discordType = null) {
   activity = core.sanitizeActivity(activity);
   currentActivity = activity;
   recordPresenceStart(activity);
-  const typesToUpdate = discordType ? [discordType] : activeDiscordTypes;
+  const selected=store.get('selectedDiscordType','discord'); const typesToUpdate = discordType ? [discordType] : (activeDiscordTypes.includes(selected)?[selected]:activeDiscordTypes.slice(0,1));
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
     if (!clientData || !clientData.connected || !clientData.client) continue;
-    clientData.client.setActivity(core.rpcActivity(activity)).catch((err) => {
-      log.error(`Failed to set activity for ${type}:`, err.message);
-      broadcast('rpc-error', { message: err.message, discordType: type });
-    });
+    try { await clientData.client.setActivity(core.rpcActivity(activity)); }
+    catch (err) { log.error(`Failed to set activity for ${type}:`, err.message); broadcast('rpc-error', { message: err.message, discordType: type }); throw err; }
   }
 }
 
@@ -1291,9 +1288,7 @@ app.whenReady().then(async () => {
     const instances = await getDiscordInstances();
     if (instances.length > 0) {
       // PREFER stable Discord over PTB/Canary — user can switch in the UI
-      const stable = instances.find((i) => i.id === 'discord');
-      const typeToConnect = stable ? 'discord' : (instances.find((i) => i.id === savedType) ? savedType : instances[0].id);
-      connectDiscord(typeToConnect, savedAppId);
+      for (const inst of instances) connectDiscord(inst.id, savedAppId);
     } else {
       log.info('No Discord instances detected. Will auto-connect when Discord starts.');
     }
@@ -1312,14 +1307,8 @@ app.whenReady().then(async () => {
 
       // If a Discord is open but we're not connected, connect automatically
       // (skip types that recently failed login — 60s backoff, no spam)
-      if (activeDiscordTypes.length === 0 && runningIds.length > 0) {
-        const now = Date.now();
-        const candidates = runningIds.filter((t) => !loginFailures[t] || loginFailures[t] < now);
-        if (candidates.length > 0) {
-          const typeToConnect = candidates.includes(savedType) ? savedType : candidates[0];
-          connectDiscord(typeToConnect, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
-        }
-      }
+      { const now=Date.now();
+        for (const t of runningIds) if(!activeDiscordTypes.includes(t)&&!connectingTypes[t]&&(!loginFailures[t]||loginFailures[t]<now)) connectDiscord(t, store.get('discordAppId', DEFAULT_DISCORD_APP_ID)); }
       // Clean up dead connections (Discord closed but event didn't fire)
       for (const type of [...activeDiscordTypes]) {
         if (!runningIds.includes(type)) {
@@ -1366,11 +1355,7 @@ process.on('uncaughtException', (err) => {
   log.error('Uncaught exception (app continues running):', err.message);
 });
 
-app.on('window-all-closed', (e) => {
-  if (process.platform !== 'darwin') {
-    e.preventDefault();
-  }
-});
+app.on('window-all-closed', () => { if (!store.get('minimizeToTray', true)) app.quit(); });
 
 app.on('before-quit', () => {
   isQuitting = true;
@@ -1469,7 +1454,7 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
 
 ipcMain.handle('set-presence', async (event, activity) => {
   const v=core.validateActivity(activity); if(!v.valid) return {success:false,error:v.message};
-  setActivity(v.activity); activity=v.activity;
+  try{await setActivity(v.activity);}catch(e){return{success:false,error:e.message};} activity=v.activity;
   broadcast('presence-updated', { activity });
   return { success: true };
 });
@@ -1508,11 +1493,16 @@ ipcMain.handle('switch-discord-account', async (event, discordType) => {
   });
   const result = accounts.switchTarget(merged, discordType);
   if (!result.ok) return result;
+  const prevType=store.get('selectedDiscordType','discord');
   store.set('selectedDiscordType', result.selectedId);
-  if (result.needsConnect) connectDiscord(result.selectedId, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
-  else if (currentActivity) setActivity(currentActivity, result.selectedId);
-  broadcast('rpc-status', { connected: rpcConnected, discordType: result.selectedId, user: result.target.user, instances: getConnectedInstances() });
-  return result;
+  if (prevType!==result.selectedId && rpcClients[prevType]?.connected) rpcClients[prevType].client.clearActivity().catch(()=>{});
+  if (result.needsConnect) { delete loginFailures[result.selectedId]; connectDiscord(result.selectedId, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+    for(let i=0;i<40 && !rpcClients[result.selectedId]?.connected;i++) await new Promise(r=>setTimeout(r,200)); }
+  const conn=getConnectedInstances().find(c=>c.id===result.selectedId);
+  if (conn?.connected && currentActivity) setActivity(currentActivity, result.selectedId);
+  const out={...result,ok:!!conn?.connected,target:conn||result.target,message:conn?.connected?`Switched to ${conn.label}`:`Could not connect ${result.target.name} — is it open and logged in?`,error:conn?.connected?undefined:'Connection timed out',instances:getConnectedInstances()};
+  broadcast('rpc-status', { connected: rpcConnected, discordType: result.selectedId, user: conn?.user||null, instances: getConnectedInstances() });
+  return out;
 });
 
 ipcMain.handle('get-automations', async () => {
