@@ -15,3 +15,5 @@ test('avatar/profile/summary',()=>{const u={id:'123456789012345678',username:'wi
  const inst={id:'discord',user:u};const asg=a.assignProfile({},inst,'p1');
  assert.equal(a.profileForAccount(asg,inst),'p1');
  assert.equal(a.accountSummary([{...inst,name:'Discord',connected:true}],'discord').connected,1);});
+const {nameChangeAllowed,guardNameChange}=require('../lib/accounts');
+test('name change off by default protects rare username',()=>{assert.equal(nameChangeAllowed({}),false);assert.equal(nameChangeAllowed(),false);const g=guardNameChange({},'newname','rareuser');assert.equal(g.ok,false);assert.equal(g.name,'rareuser');assert.equal(guardNameChange({nameChangeEnabled:true},'New','rare').ok,true);});
