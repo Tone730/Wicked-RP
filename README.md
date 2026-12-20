@@ -126,3 +126,7 @@ MIT License — see [LICENSE](LICENSE).
 Inspired by [Custom RP](https://github.com/maximmax42/Discord-CustomRP) by maximmax42.
 
 Built with [Electron](https://www.electronjs.org/) and [discord-rpc](https://github.com/jaboltz/discord-rpc).
+
+## Round 2
+
+Variables/macros, automation rules, integrations, presence-card/OBS export, packs, analytics, accessibility, low-power mode. See `docs/ROUND2.md`.
