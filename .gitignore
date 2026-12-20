@@ -33,3 +33,7 @@ $RECYCLE.BIN/
 .env
 .env.local
 .env.*.local
+
+# Decoded icon binaries (source is assets-b64/*.b64)
+assets/*.png
+assets/*.ico
