@@ -2350,3 +2350,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!
 .nav-item:hover{background:var(--glass-hover)}
 .nav-item.active{background:linear-gradient(90deg,var(--accent-glow),transparent);border-left:3px solid var(--accent)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* v3.2b polish */
+@keyframes wickedPulse{0%,100%{box-shadow:0 0 0 0 var(--accent-glow)}50%{box-shadow:0 0 22px 4px var(--accent-glow)}}
+.connected-user{animation:wickedPulse 2.4s infinite}
+.toast{border-radius:14px;backdrop-filter:blur(16px);box-shadow:var(--shadow)}
+.badge{border-radius:999px;font-weight:700}
+.section-title{letter-spacing:.02em}
+.preview-panel img{border-radius:16px}
