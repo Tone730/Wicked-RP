@@ -32,7 +32,7 @@
     "pack": "node scripts/decode-assets.mjs && electron-builder --dir",
     "dist": "node scripts/decode-assets.mjs && electron-builder -w",
     "test": "node --test test/*.test.js",
-    "check": "node --check main.js && node --check renderer.js && node --check preload.js && node --check lib/core.js && node --check lib/features.js && node --check lib/round2.js && node --check lib/accounts.js && node --check lib/discord-ipc.js && node --check lib/round3.js && node --check lib/preview.js && node --check lib/round4.js && node --check lib/customrp.js && node --check lib/media-presence.js && node --check lib/round5.js && node --check lib/round6.js && node --check lib/round7.js && node --check lib/links.js && node --check lib/round8.js && node --check lib/round9.js && node --check lib/round10.js && node --check lib/palette.js && node --check cli.js",
+    "check": "node --check main.js && node --check renderer.js && node --check preload.js && node --check lib/core.js && node --check lib/features.js && node --check lib/round2.js && node --check lib/accounts.js && node --check lib/discord-ipc.js && node --check lib/round3.js && node --check lib/preview.js && node --check lib/round4.js && node --check lib/customrp.js && node --check lib/media-presence.js && node --check lib/round5.js && node --check lib/round6.js && node --check lib/round7.js && node --check lib/links.js && node --check lib/round8.js && node --check lib/round9.js && node --check lib/round10.js && node --check lib/palette.js && node --check lib/music.js && node --check cli.js",
     "assets:decode": "node scripts/decode-assets.mjs",
     "prestart": "node scripts/decode-assets.mjs"
   },
