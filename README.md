@@ -50,7 +50,7 @@ No external docs needed. Wicked RP includes:
 
 ## Install
 
-Download the latest installer from [GitHub Releases](https://github.com/Tone730/Wicked-RP/releases).
+Download the latest installer from [GitHub Releases](https://github.com/Tone730/Wicked-RP/releases), or build it via GitHub Actions — see [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Getting Started (30 seconds)
 
@@ -81,6 +81,9 @@ Wicked RP includes a **Media Manager** where you can upload images and videos. T
 
 Discord Rich Presence **does not support video** — only static images or animated GIFs. Use an animated GIF as your Large Image Key for a moving effect.
 
+## Animated GIF / Clip Presence
+External https GIF/animated WebP URLs animate in Rich Presence; Developer Portal uploads are stills only, and video must convert to GIF or link via a button. Full honest guide: [docs/ANIMATED_PRESENCE.md](docs/ANIMATED_PRESENCE.md). Enhance tab has the GIF inspector + clip→GIF converter.
+
 ## Development
 
 ```powershell
@@ -106,7 +109,9 @@ Wicked-RP/
 ├── renderer.js      # UI logic with validation, guidance, activity types
 ├── style.css        # Themed glassmorphism design (4 themes)
 ├── assets/          # Brand assets
-├── media/           # User-uploaded media (created on first run)
+├── lib/             # Core + features logic (tested)
+├── cli.js           # Local API CLI
+├── docs/            # Animated presence, OSS harvest, release
 ├── package.json     # App manifest + electron-builder NSIS config
 ├── README.md
 └── LICENSE          # MIT License
