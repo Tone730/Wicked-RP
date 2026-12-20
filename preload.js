@@ -67,6 +67,12 @@ contextBridge.exposeInMainWorld('wickedRP', {
   exportProfiles: () => ipcRenderer.invoke('export-profiles'),
   importProfiles: (data) => ipcRenderer.invoke('import-profiles', data),
 
+  getEnhancements: () => ipcRenderer.invoke('get-enhancements'),
+  saveEnhancements: (data) => ipcRenderer.invoke('save-enhancements', data),
+  inspectMedia: (filename) => ipcRenderer.invoke('inspect-media', filename),
+  convertClip: (opts) => ipcRenderer.invoke('convert-clip', opts),
+  listPlugins: () => ipcRenderer.invoke('list-plugins'),
+  testWebhook: () => ipcRenderer.invoke('test-webhook'),
   // Utilities
   openUrl: (url) => ipcRenderer.invoke('open-url', url),
 

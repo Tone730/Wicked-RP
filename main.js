@@ -17,6 +17,8 @@ const Store = require('electron-store');
 const log = require('electron-log');
 const chokidar = require('chokidar');
 const core = require('./lib/core');
+const features = require('./lib/features');
+const { execFile } = require('child_process');
 
 const store = new Store();
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -183,7 +185,8 @@ function startMediaServer() {
 
     const readBody = () => new Promise((resolve) => { let body=''; let size=0; req.on('data',(c)=>{size+=c.length; if(size>65536){req.destroy(); resolve({}); return;} body+=c;}); req.on('end',()=>{try{resolve(JSON.parse(body||'{}'));}catch{resolve({});}}); });
 
-    // ---------------- Local HTTP API (open, keyless) ----------------
+    // ---------------- Local HTTP API ----------------
+    if (enhancements.apiTokenEnabled && req.method==='POST' && !features.tokenOk(req.headers['x-wicked-token'],enhancements.apiToken)) return sendJson(401,{success:false,error:'Missing/invalid X-Wicked-Token'});
     try {
       if (pathname === '/api/status' && req.method === 'GET') {
         const user = Object.values(rpcClients).find((c) => c.user)?.user || null;
@@ -207,6 +210,10 @@ function startMediaServer() {
         });
         return sendJson(200, { success: true });
       }
+      if (pathname === '/api/health' && req.method==='GET') return sendJson(200,{ok:true,app:'Wicked RP',version:APP_VERSION});
+      if (pathname === '/api/templates' && req.method==='GET') return sendJson(200,{templates:features.TEMPLATES});
+      if (pathname === '/api/stats' && req.method==='GET') return sendJson(200,core.summarizeHistory(store.get('presenceHistory',[])));
+      if (pathname === '/api/template/apply' && req.method==='POST') { const body=await readBody(); const t=features.TEMPLATES.find(x=>x.id===body.id); if(!t)return sendJson(404,{success:false,error:'template not found'}); setActivity(t.activity); return sendJson(200,{success:true,applied:t.id}); }
       if (pathname === '/api/clear' && req.method === 'POST') {
         clearActivity();
         return sendJson(200, { success: true });
@@ -628,6 +635,11 @@ let automationState = {
 
 let smtcUnavailable = false;  // stop retrying SMTC if WinRT isn't available
 
+let enhancements = store.get('enhancements', { enabled:true, animatedRotationEnabled:false, animatedRotationMin:5, animatedUrls:'', apiTokenEnabled:false, apiToken:'', webhookUrl:'', webhookEnabled:false, customCss:'', hotkeys:{toggle:'CommandOrControl+Alt+R',clear:'CommandOrControl+Alt+C'}, codingPresenceEnabled:false, codingTemplate:'💻 {app} — {title}' });
+let animatedState={index:0,last:0};
+function saveEnhancements(){store.set('enhancements',enhancements);}
+async function fireWebhook(event,payload){if(!enhancements.webhookEnabled||!core.isHttpUrl(enhancements.webhookUrl))return{success:false,error:'Webhook off or invalid URL'};
+ try{const r=await fetch(enhancements.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app:'Wicked RP',event,at:new Date().toISOString(),payload}),signal:AbortSignal.timeout(8000)});return{success:r.ok,status:r.status};}catch(e){return{success:false,error:e.message};}}
 function saveAutomationsStore() {
   store.set('automations', automations);
 }
@@ -746,11 +758,12 @@ const FRIENDLY_APP_NAMES = {
   'davinciresolver.exe': 'DaVinci Resolve', 'obs64.exe': 'OBS Studio',
   'robloxplayerbeta.exe': 'Roblox', 'javaw.exe': 'Minecraft', 'terraform.exe': 'Terraform',
   'writer.exe': 'Writer', 'explorer.exe': 'File Explorer', 'powershell.exe': 'PowerShell',
-  'windowsterminal.exe': 'Windows Terminal', 'cmd.exe': 'Command Prompt',
+  'windowsterminal.exe': 'Windows Terminal', 'cmd.exe': 'Command Prompt', 'idea64.exe':'IntelliJ IDEA','pycharm64.exe':'PyCharm','webstorm64.exe':'WebStorm','rider64.exe':'Rider','obs64.exe':'OBS Studio','afterfx.exe':'After Effects','blender.exe':'Blender','figma.exe':'Figma','vlc.exe':'VLC','mpv.exe':'mpv','plex.exe':'Plex',
 };
 
 function buildActiveAppActivity(app) {
-  const tpl = automations.activeAppTemplate || '📁 {app}';
+  const coding=/code|visual studio|sublime|notepad|terminal|powershell|cmd/i.test(app.name+' '+app.process);
+  const tpl = (enhancements.codingPresenceEnabled&&coding)?(enhancements.codingTemplate||'💻 {app} — {title}'):(automations.activeAppTemplate || '📁 {app}');
   const details = tpl
     .replace(/\{app\}/g, app.name)
     .replace(/\{title\}/g, app.title)
@@ -1161,6 +1174,14 @@ async function automationTick() {
       }
     }
 
+    // ---- ANIMATED GIF ROTATION (external URLs) -------------------------
+    if (enhancements.enabled && enhancements.animatedRotationEnabled && automationState.mode==='manual') {
+      const urls=String(enhancements.animatedUrls||'').split('\n').map(x=>x.trim()).filter(features.isAnimatedUrl);
+      const interval=Math.max(1,Number(enhancements.animatedRotationMin)||5)*60000;
+      if(urls.length && Date.now()-animatedState.last>=interval){const pick=features.nextRotation(urls,animatedState.index);animatedState.index=pick.next;animatedState.last=Date.now();
+        const base=currentActivity&&currentActivity.details?currentActivity:{details:'Wicked RP',state:'Animated presence ✨',type:0};
+        setActivity({...base,largeImageKey:pick.value,largeImageText:'Animated GIF'});broadcast('automation-status',{mode:'animated',url:pick.value});}
+    }
     // ---- AMBIENT (weather / system stats) -----------------------------
     const ambientWanted = (a.weatherEnabled || a.statsEnabled || a.batteryEnabled) && automationState.mode === 'manual';
     if (ambientWanted) {
@@ -1373,6 +1394,9 @@ function registerGlobalShortcuts() {
         } catch (e) { /* ignore */ }
       });
     }
+    const hk=enhancements.hotkeys||{};
+    if(features.validateHotkey(hk.clear)) globalShortcut.register(hk.clear,()=>{clearActivity();broadcast('presence-cleared');});
+    if(features.validateHotkey(hk.toggle)) globalShortcut.register(hk.toggle,()=>{if(mainWindow){mainWindow.isVisible()?mainWindow.hide():mainWindow.show();}});
     globalShortcutsRegistered = true;
     log.info('Global hotkeys registered: Ctrl+Alt+1..5 apply presets');
   } catch (e) { log.warn('Failed to register global shortcuts:', e.message); }
@@ -1675,6 +1699,22 @@ ipcMain.handle('import-profiles', async (event, data) => {
   }
 });
 
+ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY}));
+ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};
+ const css=features.sanitizeCss(data.customCss??enhancements.customCss); if(!css.ok)return{success:false,error:css.error};
+ enhancements={...enhancements,...data,customCss:css.css,animatedRotationMin:core.clamp(Number(data.animatedRotationMin)||5,1,1440),hotkeys:{...enhancements.hotkeys,...(data.hotkeys||{})}};
+ saveEnhancements(); fireWebhook('enhancements.saved',{animatedRotationEnabled:enhancements.animatedRotationEnabled}); return{success:true,enhancements};});
+ipcMain.handle('inspect-media',async(event,filename)=>{const fp=core.safeJoin(MEDIA_DIR,path.basename(String(filename||'')));if(!fp||!fs.existsSync(fp))return{success:false,error:'File not found'};
+ const buf=fs.readFileSync(fp);const gif=features.parseGif(buf);return{success:true,name:path.basename(fp),size:buf.length,gif,advice:features.assetAdvice({key:core.mediaKey(filename)})};});
+ipcMain.handle('convert-clip',async(event,opts={})=>{const fp=core.safeJoin(MEDIA_DIR,path.basename(String(opts.filename||'')));if(!fp||!fs.existsSync(fp))return{success:false,error:'Clip not found in Media Manager'};
+ const outName=core.mediaKey(opts.filename)+'-animated.gif';const out=path.join(MEDIA_DIR,outName);
+ const args=opts.optimizeOnly?features.gifOptimizeArgs(fp,out,opts):features.clipToGifArgs(fp,out,opts);
+ return new Promise(resolve=>execFile('ffmpeg',args,{windowsHide:true,timeout:120000},(err)=>{if(err)resolve({success:false,error:'ffmpeg not available or conversion failed. Install ffmpeg (winget install Gyan.FFmpeg), restart Wicked RP, retry. '+err.message});
+  else{const gif=features.parseGif(fs.readFileSync(out));broadcast('media-updated',{action:'convert',file:outName});resolve({success:true,file:outName,gif,mediaList:getMediaList()});}}));});
+ipcMain.handle('list-plugins',async()=>{const dir=path.join(app.getPath('userData'),'plugins');try{fs.mkdirSync(dir,{recursive:true});
+ const plugins=[];for(const f of fs.readdirSync(dir).filter(x=>x.endsWith('.json')).slice(0,100)){try{const v=features.validatePlugin(JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')));plugins.push(v.ok?v.plugin:{id:f,name:f,error:v.error,templates:[]});}catch(e){plugins.push({id:f,name:f,error:e.message,templates:[]});}}
+ return{success:true,dir,plugins};}catch(e){return{success:false,error:e.message,plugins:[]};}});
+ipcMain.handle('test-webhook',async()=>fireWebhook('test',{message:'Hello from John\'s Wicked RP'}));
 ipcMain.on('minimize-to-tray', () => {
   if (mainWindow) mainWindow.hide();
 });

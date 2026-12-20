@@ -1170,7 +1170,7 @@ function updatePreview(activity, connected) {
   if (smallImg) {
     if (activity.smallImageKey) {
       const sm = mediaList.find((m) => m.name === activity.smallImageKey || m.path === activity.smallImageKey);
-      const url = sm ? sm.url : `https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${activity.smallImageKey}.png`;
+      const url = sm ? sm.url : (/^https?:\/\//.test(activity.smallImageKey)?activity.smallImageKey:`https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${activity.smallImageKey}.png`);
       smallImg.classList.add('has-image');
       smallImg.style.backgroundImage = `url('${url}')`;
       if (activity.smallImageText) smallImg.title = activity.smallImageText;
@@ -1184,14 +1184,13 @@ function updatePreview(activity, connected) {
   const imgKey = activity.largeImageKey;
   if (imgKey) {
     const mediaItem = mediaList.find((m) => m.name === imgKey || m.path === imgKey);
-    const url = mediaItem && mediaItem.isImage
-      ? mediaItem.url
-      : `https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${imgKey}.png`;
+    const url = mediaItem && mediaItem.isImage ? mediaItem.url
+      : (/^https?:\/\//.test(imgKey) ? imgKey : `https://cdn.discordapp.com/app-assets/${activity.appId || els.discordAppId.value || '0'}/${imgKey}.png`);
     els.previewImage.classList.add('has-image');
     els.previewImage.style.backgroundImage = `url('${url}')`;
     els.previewImage.innerHTML = '';
     els.previewImage.title = activity.largeImageText || imgKey;
-    if (!mediaItem) {
+    if (!mediaItem && !/^https?:\/\//.test(imgKey)) {
       const probe = new Image();
       probe.onerror = () => {
         // Only fall back if this key is still what's displayed
@@ -2667,6 +2666,58 @@ const dprofileAbout = document.getElementById('dprofile-about-input');
   } catch (e) {}
 });
 
+
+// ---------------------------------------------------------------- enhance
+let enhanceData=null;
+function applyCustomCss(css){let el=document.getElementById('wicked-custom-css');if(!el){el=document.createElement('style');el.id='wicked-custom-css';document.head.appendChild(el);}el.textContent=css||'';}
+async function initEnhance(){
+  try{enhanceData=await wickedRP.getEnhancements();}catch(e){return;}
+  const en=enhanceData.enhancements||{};const $=id=>document.getElementById(id);
+  if($('enh-anim-rotation'))$('enh-anim-rotation').checked=!!en.animatedRotationEnabled;
+  if($('enh-anim-urls'))$('enh-anim-urls').value=en.animatedUrls||'';
+  if($('enh-anim-min'))$('enh-anim-min').value=en.animatedRotationMin||5;
+  if($('enh-coding'))$('enh-coding').checked=!!en.codingPresenceEnabled;
+  if($('enh-coding-template'))$('enh-coding-template').value=en.codingTemplate||'💻 {app} — {title}';
+  if($('enh-hotkey-toggle'))$('enh-hotkey-toggle').value=en.hotkeys?.toggle||'';
+  if($('enh-hotkey-clear'))$('enh-hotkey-clear').value=en.hotkeys?.clear||'';
+  if($('enh-api-token-on'))$('enh-api-token-on').checked=!!en.apiTokenEnabled;
+  if($('enh-api-token'))$('enh-api-token').value=en.apiToken||'';
+  if($('enh-webhook-on'))$('enh-webhook-on').checked=!!en.webhookEnabled;
+  if($('enh-webhook-url'))$('enh-webhook-url').value=en.webhookUrl||'';
+  if($('enh-custom-css'))$('enh-custom-css').value=en.customCss||'';
+  applyCustomCss(en.customCss||'');
+  const tg=$('enh-templates');if(tg){tg.innerHTML='';(enhanceData.templates||[]).forEach(t=>{const b=document.createElement('button');b.type='button';b.className='preset-card';b.innerHTML=`<span class="preset-name">${escapeHtml(t.group)} · ${escapeHtml(t.name)}</span>`;
+    b.addEventListener('click',()=>{writeForm(t.activity);updatePreview(readForm(),rpcConnected);showView('presence');showToast(`Template "${t.name}" loaded — review and Apply.`,'info');});tg.appendChild(b);});}
+  const bg=$('enh-buttons');if(bg){bg.innerHTML='';(enhanceData.buttons||[]).forEach(pr=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=pr.label;
+    b.addEventListener('click',()=>{if(!els.fieldBtn1Label.value){els.fieldBtn1Label.value=pr.label;els.fieldBtn1Url.value=pr.url;}else{els.fieldBtn2Label.value=pr.label;els.fieldBtn2Url.value=pr.url;}updatePreview(readForm(),rpcConnected);showToast('Button preset added.','success');});bg.appendChild(b);});}
+  const th=$('enh-themes');if(th){th.innerHTML='';(enhanceData.themes||[]).forEach(t=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=t.name;b.addEventListener('click',()=>{applyTheme(t.id);saveSettings({theme:t.id});});th.appendChild(b);});}
+  const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};
+  refreshClips();
+  $('btn-gif-apply')?.addEventListener('click',()=>{const url=$('enh-gif-url').value.trim();if(!/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(url)){showToast('Paste an https GIF/WebP/AVIF URL for animated presence.','error');return;}
+    els.fieldLargeImage.value=url;const img=$('enh-gif-preview');img.src=url;img.style.display='block';updatePreview(readForm(),rpcConnected);showView('presence');showToast('Animated image set — Apply Presence to go live.','success');});
+  $('enh-gif-url')?.addEventListener('input',e=>{const img=$('enh-gif-preview');if(/^https:\/\//.test(e.target.value)){img.src=e.target.value;img.style.display='block';}});
+  $('btn-clip-convert')?.addEventListener('click',async()=>{const filename=$('enh-clip-file').value;if(!filename){showToast('Upload a clip in Media Manager first.','error');return;}
+    $('enh-clip-result').textContent='Converting…';const r=await wickedRP.convertClip({filename,start:Number($('enh-clip-start').value)||0,duration:Number($('enh-clip-dur').value)||5,width:Number($('enh-clip-width').value)||512,fps:Number($('enh-clip-fps').value)||15});
+    $('enh-clip-result').textContent=r.success?`Created ${r.file} (${r.gif?.frames||'?'} frames, ${r.gif?.width}×${r.gif?.height}). Host it publicly, paste its https URL above.`:(r.error||'Conversion failed');
+    if(r.success){mediaList=r.mediaList||mediaList;refreshClips();}});
+  $('btn-gif-inspect')?.addEventListener('click',async()=>{const filename=$('enh-clip-file').value;if(!filename)return;const r=await wickedRP.inspectMedia(filename);
+    $('enh-clip-result').textContent=r.gif?`${r.name}: ${r.gif.width}×${r.gif.height}, ${r.gif.frames} frames, ${(r.size/1024).toFixed(0)} KB. ${r.gif.warnings.join(' ')}`:(r.error||'Not a GIF');});
+  $('btn-css-apply')?.addEventListener('click',async()=>{const r=await wickedRP.saveEnhancements({customCss:$('enh-custom-css').value});if(r.success){applyCustomCss(r.enhancements.customCss);showToast('Custom CSS applied.','success');}else showToast(r.error,'error');});
+  $('btn-webhook-test')?.addEventListener('click',async()=>{await saveEnhance();const r=await wickedRP.testWebhook();showToast(r.success?'Webhook sent.':'Webhook failed: '+(r.error||r.status),r.success?'success':'error');});
+  $('btn-save-enhance')?.addEventListener('click',saveEnhance);
+  try{const pl=await wickedRP.listPlugins();const dir=$('enh-plugins-dir');if(dir)dir.textContent='Plugins folder: '+(pl.dir||'');
+    const box=$('enh-plugins');if(box){box.innerHTML='';(pl.plugins||[]).forEach(plug=>{const d=document.createElement('div');d.innerHTML=`<b>${escapeHtml(plug.name)}</b> ${escapeHtml(plug.version||'')} ${plug.error?escapeHtml(plug.error):''}`;
+      (plug.templates||[]).forEach(t=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=t.name;b.addEventListener('click',()=>{writeForm(t.activity);updatePreview(readForm(),rpcConnected);showView('presence');});d.appendChild(b);});box.appendChild(d);});
+      if(!(pl.plugins||[]).length)box.textContent='No plugins yet.';}}catch(e){}
+}
+async function saveEnhance(){const $=id=>document.getElementById(id);const r=await wickedRP.saveEnhancements({
+  animatedRotationEnabled:$('enh-anim-rotation')?.checked,animatedUrls:$('enh-anim-urls')?.value,animatedRotationMin:Number($('enh-anim-min')?.value)||5,
+  codingPresenceEnabled:$('enh-coding')?.checked,codingTemplate:$('enh-coding-template')?.value,
+  hotkeys:{toggle:$('enh-hotkey-toggle')?.value,clear:$('enh-hotkey-clear')?.value},
+  apiTokenEnabled:$('enh-api-token-on')?.checked,apiToken:$('enh-api-token')?.value,
+  webhookEnabled:$('enh-webhook-on')?.checked,webhookUrl:$('enh-webhook-url')?.value,customCss:$('enh-custom-css')?.value});
+  if(r.success){applyCustomCss(r.enhancements.customCss);showToast('Enhance saved. Hotkeys apply after restart.','success');}else showToast(r.error||'Save failed','error');return r;}
+
 // ---------------------------------------------------------------- init
 document.querySelectorAll('[data-open-url]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();wickedRP.openUrl(el.dataset.openUrl);}));
 document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('click',()=>{showView(el.dataset.showView);loadMedia();}));
@@ -2687,6 +2738,7 @@ document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('c
     initCustomization();
     initPomodoro();
     initShareCodes();
+    initEnhance();
     loadHistory();
     showView('presence');
     updatePreview(readForm(), rpcConnected);

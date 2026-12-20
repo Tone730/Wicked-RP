@@ -102,6 +102,7 @@
           <svg class="nav-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 14a1.65 1.65 0 0 0-1-1.51l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V9a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.01a1.65 1.65 0 0 0 1 1.51l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33V9a2 2 0 0 1 2-2 2 2 0 0 1 2 2v5.5a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33z"/></svg>
           <span>Profiles</span>
         </a>
+        <a class="nav-item" data-view="enhance" title="Enhance"><span>✨ Enhance</span></a>
         <a class="nav-item" data-view="settings" title="Settings" data-i18n="settings">
           <svg class="nav-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 14a1.65 1.65 0 0 0-1-1.51l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V9a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.01a1.65 1.65 0 0 0 1 1.51l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33V9a2 2 0 0 1 2-2 2 2 0 0 1 2 2v5.5a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33z"/></svg>
           <span>Settings</span>
@@ -960,6 +961,54 @@
         </div>
       </section>
 
+
+      <!-- ===== ENHANCE VIEW ===== -->
+      <section class="view hidden" id="view-enhance">
+        <header class="view-header"><div class="view-title"><h1>✨ Enhance</h1>
+        <p class="view-subtitle">Templates, animated GIF presence, clip converter, buttons, API, plugins — everything toggleable.</p></div>
+        <div class="view-actions"><button class="btn btn-primary" id="btn-save-enhance">Save Enhance</button></div></header>
+        <div class="settings-container glass">
+          <div class="settings-section"><h3 class="section-title">🎬 Animated GIF / Clip Presence</h3>
+            <p class="field-hint">Discord truth: Developer Portal uploads are still images only (PNG/JPEG/WebP). <b>External https GIF / animated WebP / AVIF URLs animate</b> — paste one as Large Image. Video files can't be presence images: convert a clip to GIF, host it, paste the URL, or link the clip with a button.</p>
+            <label class="field-label">Animated image URL (https .gif/.webp/.avif)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-gif-url" placeholder="https://example.com/animation.gif" style="flex:1"><button class="btn btn-primary" id="btn-gif-apply">Apply Animated</button></div>
+            <img id="enh-gif-preview" alt="Animated preview" style="display:none;max-width:220px;border-radius:12px;margin-top:10px">
+            <label style="display:block;margin-top:12px"><input type="checkbox" id="enh-anim-rotation"> Rotate animated URLs</label>
+            <label class="field-label">Rotation URLs (one per line)</label><textarea id="enh-anim-urls" rows="3" style="width:100%"></textarea>
+            <label class="field-label">Rotate every (minutes)</label><input type="number" id="enh-anim-min" min="1" max="1440" value="5">
+            <h4>Clip → GIF converter (ffmpeg)</h4>
+            <p class="field-hint">Pick a video/GIF already in Media Manager. Converts to square GIF in your media library; then host it and paste its https URL above.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="enh-clip-file"></select>
+            <input type="number" id="enh-clip-start" value="0" min="0" title="Start sec"><input type="number" id="enh-clip-dur" value="5" min="1" max="15" title="Duration sec">
+            <input type="number" id="enh-clip-width" value="512" min="64" max="1024" title="Size"><input type="number" id="enh-clip-fps" value="15" min="1" max="30" title="FPS">
+            <button class="btn btn-outline" id="btn-clip-convert">Convert to GIF</button><button class="btn btn-outline" id="btn-gif-inspect">Inspect GIF</button></div>
+            <p class="field-hint" id="enh-clip-result"></p>
+          </div>
+          <div class="settings-section"><h3 class="section-title">🧩 Activity Templates</h3><div id="enh-templates" class="preset-grid"></div></div>
+          <div class="settings-section"><h3 class="section-title">🔘 Buttons Builder</h3><div id="enh-buttons" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <p class="field-hint">Click a preset to fill the first empty presence button.</p></div>
+          <div class="settings-section"><h3 class="section-title">💻 Coding Presence</h3>
+            <label><input type="checkbox" id="enh-coding"> Coding template for editors/terminals (with Active App automation)</label>
+            <input type="text" id="enh-coding-template" style="width:100%;margin-top:8px" value="💻 {app} — {title}"></div>
+          <div class="settings-section"><h3 class="section-title">⌨️ Hotkeys / API / Webhook</h3>
+            <label class="field-label">Toggle window hotkey</label><input type="text" id="enh-hotkey-toggle">
+            <label class="field-label">Clear presence hotkey</label><input type="text" id="enh-hotkey-clear">
+            <label style="display:block;margin-top:10px"><input type="checkbox" id="enh-api-token-on"> Require API token for POSTs (X-Wicked-Token)</label>
+            <input type="text" id="enh-api-token" placeholder="API token" style="width:100%">
+            <label style="display:block;margin-top:10px"><input type="checkbox" id="enh-webhook-on"> Webhook notifications</label>
+            <input type="text" id="enh-webhook-url" placeholder="https://example.com/hook" style="width:100%">
+            <button class="btn btn-outline" id="btn-webhook-test" style="margin-top:8px">Test Webhook</button>
+            <p class="field-hint">CLI: <code>wicked-rp status|presence "Details" "State"|clear|profiles|apply "Name"|templates|stats</code></p></div>
+          <div class="settings-section"><h3 class="section-title">🎨 Themes Gallery + Custom CSS</h3><div id="enh-themes" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <textarea id="enh-custom-css" rows="5" style="width:100%;margin-top:10px" placeholder="/* custom CSS — no @import/url() */"></textarea>
+            <button class="btn btn-outline" id="btn-css-apply">Apply CSS</button></div>
+          <div class="settings-section"><h3 class="section-title">🧩 Plugins (declarative)</h3><p class="field-hint" id="enh-plugins-dir"></p><div id="enh-plugins"></div>
+            <p class="field-hint">Drop JSON manifests in the plugins folder: {id,name,version,templates:[{name,activity}]}. No arbitrary code runs.</p></div>
+          <div class="settings-section"><h3 class="section-title">🖼️ Asset Manager Guidance</h3>
+            <p class="field-hint">Still images: Developer Portal → your app → Rich Presence → Art Assets (1024×1024, PNG/JPEG/WebP, key lowercased, up to 300). Animated: external https GIF/WebP URL. Avatar decorations/profile effects are Nitro account features — RPC can't set them.</p>
+            <button class="btn btn-outline" data-open-url="https://discord.com/developers/applications">Open Developer Portal</button></div>
+        </div>
+      </section>
       <!-- ===== SETTINGS VIEW ===== -->
       <section class="view hidden" id="view-settings">
         <header class="view-header">

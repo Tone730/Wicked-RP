@@ -1,0 +1,9 @@
+Wicked RP — feature ideas reimplemented (no code copied) with thanks to:
+- maximmax42/Discord-CustomRP (MIT) — custom presence manager, tray/startup/manual, preset import ideas.
+- Pizzabelly/EasyRP, qwertyquerty/pypresence, Lachee/discord-rpc-csharp — config/CLI/cycling presence ideas.
+- PreMiD, MusicPresence, discord-nowcast, Encore — web/now-playing presence, paused-hide, artwork/progress ideas.
+- vscord, JetBrains Discord Integration, presence.nvim — coding presence (file/workspace/language) ideas.
+- DRP_Creative — creative-suite app presence ideas. MAL-Sync — anime presence ideas.
+- phineas/lanyard — presence API/widget ideas. thatonecalculator/discordrpcmaker — button builder ideas.
+- NoPlagiarism/awesome-discord-activities (CC0 list) — project survey.
+Skipped: Vencord CustomRPC / Kizzy-style client modification and selfbot/gateway presence (Discord ToS risk), Spotify/YouTube account APIs requiring user app credentials (SMTC now-playing covers local playback keyless).
