@@ -12,3 +12,13 @@ test('profiles dedupe + stats',()=>{const p=c.dedupeProfiles([{id:'a',name:'A',a
 assert.deepEqual(c.summarizeHistory([{details:'Coding',durationMs:60000},{details:'Coding',durationMs:30000}]).top,[{name:'Coding',ms:90000}]);});
 test('templates + friendly process',()=>{assert.equal(c.renderTemplate('{app} — {title}',{app:'Code',title:'main.js'}),'Code — main.js');assert.equal(c.friendlyProcess('Code',{ 'code.exe':'VS Code'}),'VS Code');});
 test('rpcActivity uses Discord IPC snake_case format',()=>{const o=c.rpcActivity({details:'Playing',state:'Level 5',largeImageKey:'logo',largeImageText:'Wicked',startTimestamp:1700000000000});assert.equal(o.assets.large_image,'logo');assert.equal(o.assets.large_text,'Wicked');assert.equal(o.timestamps.start,1700000000000);assert.equal(o.largeImageKey,undefined);});
+test('rpcActivity defaults work out of box + bad fields dropped not fatal',()=>{
+ const o=c.rpcActivity({details:'Gaming',state:'Playing an epic game',type:0});
+ assert.equal(o.name,'Gaming');assert.equal(o.details,'Gaming');assert.equal(o.state,'Playing an epic game');
+ const bad=c.rpcActivity({details:'Gaming',largeImageKey:'my logo!.png',buttons:[{label:'x',url:'http://example.com'}],partySize:0,partyMax:4,endTimestamp:1700000000000});
+ assert.equal(bad.assets,undefined);assert.equal(bad.buttons,undefined);assert.equal(bad.party,undefined);assert.equal(bad.timestamps,undefined);
+ const good=c.rpcActivity({details:'Gaming',largeImageKey:'https://example.com/a.gif',buttons:[{label:'Join',url:'https://discord.gg/x'}],partySize:2,partyMax:4,joinSecret:'s'});
+ assert.equal(good.assets.large_image,'https://example.com/a.gif');assert.equal(good.buttons.length,1);
+ assert.deepEqual(good.party,{id:'wicked-rp',size:[2,4]});assert.equal(good.secrets,undefined);
+ assert.equal(c.validateActivity({details:'Streaming',type:1,streamUrl:'https://example.com/live'}).valid,false);
+ assert.equal(c.validateActivity({details:'Streaming',type:1,streamUrl:'https://twitch.tv/wick'}).valid,true);});
