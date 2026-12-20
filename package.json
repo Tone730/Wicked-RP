@@ -2,7 +2,7 @@
   "name": "wicked-rp",
   "productName": "Wicked RP",
   "version": "2.6.0",
-  "description": "Wicked RP — customizable Discord Rich Presence manager. Real-time activity settings, multiple server profiles, startup + tray, built-in media manager, themes, presets, i18n translations, import/export, Discord Developer Portal redirect, activity types, auto-apply, getting started wizard, and more. No Discord Developer Portal required for basic text presence.",
+  "description": "Wicked RP \u2014 customizable Discord Rich Presence manager. Real-time activity settings, multiple server profiles, startup + tray, built-in media manager, themes, presets, i18n translations, import/export, Discord Developer Portal redirect, activity types, auto-apply, getting started wizard, and more. No Discord Developer Portal required for basic text presence.",
   "main": "main.js",
   "author": "Wicked Development <wick777@engineer.com>",
   "license": "MIT",
@@ -30,7 +30,9 @@
     "start": "electron .",
     "dev": "electron .",
     "pack": "electron-builder --dir",
-    "dist": "electron-builder -w"
+    "dist": "electron-builder -w",
+    "test": "node --test test/*.test.js",
+    "check": "node --check main.js && node --check renderer.js && node --check preload.js && node --check lib/core.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -45,7 +47,7 @@
   "build": {
     "appId": "com.wicked.rp",
     "productName": "Wicked RP",
-    "copyright": "Copyright © 2026 Wicked Development",
+    "copyright": "Copyright \u00a9 2026 Wicked Development",
     "directories": {
       "output": "release",
       "app": "."
@@ -57,19 +59,10 @@
       "renderer.js",
       "style.css",
       "assets/**",
-      "media/**",
-      "node_modules/**"
+      "node_modules/**",
+      "lib/**"
     ],
     "extraMetadata": {},
-    "extraResources": [
-      {
-        "from": "media",
-        "to": "media",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
     "win": {
       "target": [
         {

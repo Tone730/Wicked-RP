@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('wickedRP', {
 
   // Media
   getMediaList: () => ipcRenderer.invoke('get-media-list'),
+  uploadMedia: (files) => ipcRenderer.invoke('upload-media', files),
   deleteMedia: (filename) => ipcRenderer.invoke('delete-media', filename),
   copyImageKey: (filename) => ipcRenderer.invoke('copy-image-key', filename),
 
@@ -40,6 +41,7 @@ contextBridge.exposeInMainWorld('wickedRP', {
 
   // Presets
   getPresets: () => ipcRenderer.invoke('get-presets'),
+  getDefaultPresets: () => ipcRenderer.invoke('get-default-presets'),
   savePresets: (presets) => ipcRenderer.invoke('save-presets', presets),
 
   // Presence history + stats

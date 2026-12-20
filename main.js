@@ -16,12 +16,15 @@ const { Client } = require('discord-rpc');
 const Store = require('electron-store');
 const log = require('electron-log');
 const chokidar = require('chokidar');
+const core = require('./lib/core');
 
 const store = new Store();
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
 
 // ---------------------------------------------------------------- constants
 const DEFAULT_DISCORD_APP_ID = '1573677093601017927';
-const APP_VERSION = '2.7.0';
+const APP_VERSION = require('./package.json').version;
 const MEDIA_DIR = path.join(app.getPath('userData'), 'media');
 const PRESETS_FILE = path.join(app.getPath('userData'), 'presets.json');
 const THEMES_FILE = path.join(app.getPath('userData'), 'themes.json');
@@ -162,7 +165,7 @@ function startMediaServer() {
     const url = new URL(req.url, `http://localhost:${MEDIA_PORT}`);
     const pathname = url.pathname;
     const cors = {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': 'http://127.0.0.1',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     };
@@ -178,17 +181,11 @@ function startMediaServer() {
       res.end(JSON.stringify(obj));
     };
 
-    const readBody = () => new Promise((resolve) => {
-      let body = '';
-      req.on('data', (c) => { body += c; });
-      req.on('end', () => {
-        try { resolve(JSON.parse(body || '{}')); } catch (e) { resolve({}); }
-      });
-    });
+    const readBody = () => new Promise((resolve) => { let body=''; let size=0; req.on('data',(c)=>{size+=c.length; if(size>65536){req.destroy(); resolve({}); return;} body+=c;}); req.on('end',()=>{try{resolve(JSON.parse(body||'{}'));}catch{resolve({});}}); });
 
     // ---------------- Local HTTP API (open, keyless) ----------------
     try {
-      if (pathname === '/api/status') {
+      if (pathname === '/api/status' && req.method === 'GET') {
         const user = Object.values(rpcClients).find((c) => c.user)?.user || null;
         return sendJson(200, {
           app: 'Wicked RP', version: APP_VERSION, connected: rpcConnected,
@@ -257,9 +254,7 @@ p{margin:6px 0} a{color:#ff3b30}
 <script>
 async function refresh(){
   try{ const r = await fetch('/api/status'); const j = await r.json();
-  document.getElementById('st').innerHTML = j.connected
-    ? '<span class="on">● Connected</span> as @'+(j.user&&j.user.displayName||'?')+'<br>Mode: '+j.mode+'<br>'+(j.activity?('Now: '+j.activity.details):'No activity set')
-    : '<span style="color:#ff453a">● Disconnected</span> — open Discord and Wicked RP will auto-connect';
+  const st=document.getElementById('st'); st.textContent=j.connected?('● Connected as @'+((j.user&&j.user.displayName)||'?')+' · Mode: '+j.mode+' · '+(j.activity?('Now: '+(j.activity.details||j.activity.state||'')):'No activity set')):'● Disconnected — open Discord and Wicked RP will auto-connect'; st.className=j.connected?'st on':'st';
   }catch(e){document.getElementById('st').textContent='Wicked RP not reachable'}
 }
 async function apply(){
@@ -284,7 +279,7 @@ refresh(); loadProfiles(); setInterval(refresh,5000);
     }
 
     // ---------------- Media file serving ----------------
-    const filePath = path.join(MEDIA_DIR, decodeURIComponent(url.pathname.replace(/^\//, '')));
+    let decoded=''; try{decoded=decodeURIComponent(url.pathname.replace(/^\//,''));}catch{res.writeHead(400);res.end('Bad path');return;} const filePath=core.safeJoin(MEDIA_DIR,decoded); if(!filePath){res.writeHead(403);res.end('Forbidden');return;}
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('Not found');
@@ -343,7 +338,7 @@ function stopMediaServer() {
 function getMediaList() {
   try {
     const files = fs.readdirSync(MEDIA_DIR);
-    return files.map((f) => {
+    return files.filter((f)=>{try{return fs.statSync(path.join(MEDIA_DIR,f)).isFile()&&!f.startsWith('.');}catch{return false;}}).map((f) => {
       const stat = fs.statSync(path.join(MEDIA_DIR, f));
       const ext = path.extname(f).toLowerCase();
       return {
@@ -363,7 +358,7 @@ function getMediaList() {
 
 // ---------------------------------------------------------------- window
 function createMainWindow() {
-  const state = getWindowState();
+  const rawState=getWindowState(); const state={x:Number.isFinite(rawState.x)?rawState.x:undefined,y:Number.isFinite(rawState.y)?rawState.y:undefined,width:core.clamp(Number(rawState.width)||1100,850,4000),height:core.clamp(Number(rawState.height)||760,550,3000),maximized:!!rawState.maximized};
 
   mainWindow = new BrowserWindow({
     x: state.x,
@@ -425,23 +420,16 @@ function connectDiscord(discordType, appId) {
     return rpcClients[discordType];
   }
 
-  // Guard: don't stack duplicate connection attempts on the same Discord
-  if (connectingTypes[discordType]) {
-    return null;
-  }
-  connectingTypes[discordType] = true;
-
   const inst = DISCORD_INSTANCES.find((i) => i.id === discordType);
-  if (!inst) {
-    log.error(`Unknown Discord type: ${discordType}`);
-    return null;
-  }
+  if (!inst || !core.isAppId(appId)) { log.error(`Invalid Discord connection request: ${discordType}`); return null; }
+  if (connectingTypes[discordType]) return null;
+  connectingTypes[discordType] = true;
 
   const client = new Client({ transport: 'ipc' });
   rpcClients[discordType] = { client, connected: false, appId, user: null };
 
   client.on('ready', () => {
-    rpcClients[discordType].connected = true;
+    if(rpcClients[discordType]) rpcClients[discordType].connected = true; resetReconnect();
     rpcConnected = true;
     delete connectingTypes[discordType];
     delete loginFailures[discordType];
@@ -462,7 +450,8 @@ function connectDiscord(discordType, appId) {
   });
 
   client.on('disconnected', () => {
-    rpcClients[discordType].connected = false;
+    if(rpcClients[discordType]) rpcClients[discordType].connected = false;
+    delete connectingTypes[discordType];
     activeDiscordTypes = activeDiscordTypes.filter((t) => t !== discordType);
     log.warn(`Discord RPC disconnected for ${discordType}`);
     if (activeDiscordTypes.length === 0) {
@@ -495,8 +484,8 @@ function connectDiscord(discordType, appId) {
       // Back off: don't hammer a Discord that refuses RPC (e.g. Canary with no pipe)
       loginFailures[discordType] = Date.now() + 60000;
       delete connectingTypes[discordType];
-      rpcClients[discordType].connected = false;
-      broadcast('rpc-status', { connected: false, instances: getConnectedInstances() });
+      if(rpcClients[discordType]) rpcClients[discordType].connected = false;
+      broadcast('rpc-status', { connected: activeDiscordTypes.length>0, instances: getConnectedInstances() });
     });
   }).catch((err) => {
     delete connectingTypes[discordType];
@@ -514,56 +503,14 @@ function getConnectedInstances() {
 }
 
 function setActivity(activity, discordType = null) {
+  activity = core.sanitizeActivity(activity);
   currentActivity = activity;
   recordPresenceStart(activity);
-
   const typesToUpdate = discordType ? [discordType] : activeDiscordTypes;
-
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
     if (!clientData || !clientData.connected || !clientData.client) continue;
-
-    const rpcActivity = {
-      type: activity.type !== undefined ? activity.type : 0, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
-      instance: false,
-    };
-
-    // discord-rpc rejects empty strings — omit fields instead of sending ''
-    if (activity.details && String(activity.details).trim()) rpcActivity.details = String(activity.details).slice(0, 128);
-    if (activity.state && String(activity.state).trim()) rpcActivity.state = String(activity.state).slice(0, 128);
-    if (activity.startTimestamp) rpcActivity.startTimestamp = activity.startTimestamp;
-    if (activity.endTimestamp) rpcActivity.endTimestamp = activity.endTimestamp;
-    if (activity.largeImageKey) {
-      rpcActivity.largeImageKey = activity.largeImageKey;
-      if (activity.largeImageText) rpcActivity.largeImageText = String(activity.largeImageText).slice(0, 128);
-    }
-    if (activity.smallImageKey) {
-      rpcActivity.smallImageKey = activity.smallImageKey;
-      if (activity.smallImageText) rpcActivity.smallImageText = String(activity.smallImageText).slice(0, 128);
-    }
-
-    // Streaming activity type requires a Twitch URL
-    if (activity.type === 1 && activity.streamUrl) {
-      rpcActivity.url = activity.streamUrl;
-    }
-
-    if (activity.buttons && activity.buttons.length > 0) {
-      const validButtons = activity.buttons
-        .filter((b) => b.label && String(b.label).trim() && b.url && String(b.url).trim())
-        .slice(0, 2)
-        .map((b) => ({ label: String(b.label).slice(0, 32), url: String(b.url) }));
-      if (validButtons.length > 0) rpcActivity.buttons = validButtons;
-    }
-
-    if (activity.partySize && activity.partyMax) {
-      rpcActivity.party = { size: [activity.partySize, activity.partyMax] };
-    }
-
-    if (activity.matchSecret) rpcActivity.matchSecret = activity.matchSecret;
-    if (activity.joinSecret) rpcActivity.joinSecret = activity.joinSecret;
-    if (activity.spectateSecret) rpcActivity.spectateSecret = activity.spectateSecret;
-
-    clientData.client.setActivity(rpcActivity).catch((err) => {
+    clientData.client.setActivity(core.rpcActivity(activity)).catch((err) => {
       log.error(`Failed to set activity for ${type}:`, err.message);
       broadcast('rpc-error', { message: err.message, discordType: type });
     });
@@ -584,7 +531,8 @@ function clearActivity() {
 }
 
 function disconnectDiscord(discordType = null) {
-  clearActivity();
+  if (!discordType) clearActivity();
+  else { const cd=rpcClients[discordType]; if(cd&&cd.connected&&cd.client) cd.client.clearActivity().catch(()=>{}); }
   const types = discordType ? [discordType] : [...activeDiscordTypes];
   for (const type of types) {
     const clientData = rpcClients[type];
@@ -663,7 +611,7 @@ let automations = store.get('automations', {
   pomodoro: { workMin: 25, breakMin: 5, cycles: 4 }, // focus timer config
 });
 
-let schedulerState = { index: 0, lastRotate: 0 };
+let schedulerState = { index: 0, lastRotate: 0, primed:false };
 let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
 let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
 
@@ -779,7 +727,7 @@ if ($p -and $p.MainWindowTitle) { Write-Output ("OK|" + $p.ProcessName + "|" + $
     const line = (stdout || '').split('\n').find((l) => l.startsWith('OK|') || l.startsWith('NONE|'));
     if (!line || line.startsWith('NONE|')) { fgAppCache = { at: Date.now(), app: null }; return null; }
     const [, procName = '', title = ''] = line.split('|');
-    const friendly = FRIENDLY_APP_NAMES[procName.toLowerCase()] || procName.replace(/\.exe$/i, '');
+    const friendly = core.friendlyProcess(procName, FRIENDLY_APP_NAMES);
     const app = { process: procName.toLowerCase(), name: friendly, title: (title || '').trim() };
     fgAppCache = { at: Date.now(), app };
     return app;
@@ -819,9 +767,9 @@ let pomodoroState = { running: false, phase: null, phaseEnd: 0, cycle: 0, savedM
 
 function startPomodoro(config) {
   const cfg = {
-    workMin: (config && config.workMin) || (automations.pomodoro && automations.pomodoro.workMin) || 25,
-    breakMin: (config && config.breakMin) || (automations.pomodoro && automations.pomodoro.breakMin) || 5,
-    cycles: (config && config.cycles) || (automations.pomodoro && automations.pomodoro.cycles) || 4,
+    workMin: core.clamp(Number(config&&config.workMin)||Number(automations.pomodoro&&automations.pomodoro.workMin)||25,1,180),
+    breakMin: core.clamp(Number(config&&config.breakMin)||Number(automations.pomodoro&&automations.pomodoro.breakMin)||5,1,60),
+    cycles: core.clamp(Math.floor(Number(config&&config.cycles)||Number(automations.pomodoro&&automations.pomodoro.cycles)||4),1,24),
   };
   if (pomodoroState.running) stopPomodoro();
   if (automationState.mode === 'manual') pomodoroState.savedManual = currentActivity;
@@ -982,24 +930,7 @@ function buildAmbientActivity() {
 // Time-of-day schedule rules: active if now between start and end (handles overnight wrap)
 function activeScheduleRule() {
   if (!automations.scheduleEnabled || !Array.isArray(automations.scheduleRules)) return null;
-  const now = new Date();
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const today = now.getDay(); // 0 = Sunday
-  const toMin = (s) => {
-    const [h, m] = String(s).split(':').map((x) => parseInt(x, 10) || 0);
-    return h * 60 + m;
-  };
-  for (const r of automations.scheduleRules) {
-    try {
-      // Day-of-week filter: rule.days is an array of 0-6 (empty/missing = every day)
-      if (Array.isArray(r.days) && r.days.length > 0 && !r.days.includes(today)) continue;
-      const start = toMin(r.start);
-      const end = toMin(r.end);
-      const hit = start <= end ? (mins >= start && mins < end) : (mins >= start || mins < end);
-      if (hit) return r;
-    } catch (e) { /* skip bad rule */ }
-  }
-  return null;
+  return automations.scheduleRules.find((r)=>core.scheduleActive(r)) || null;
 }
 
 // Scheduler: rotate through chosen profiles every N minutes
@@ -1010,7 +941,7 @@ function schedulerTick() {
   const chosen = profiles.filter((p) => (a.schedulerProfileIds || []).includes(p.id));
   if (chosen.length === 0) return;
   const intervalMs = (a.schedulerIntervalMin || 30) * 60 * 1000;
-  if (Date.now() - schedulerState.lastRotate < intervalMs) return;
+  if (schedulerState.primed && Date.now() - schedulerState.lastRotate < intervalMs) return; schedulerState.primed=true;
   const profile = chosen[schedulerState.index % chosen.length];
   schedulerState.index++;
   schedulerState.lastRotate = Date.now();
@@ -1081,10 +1012,8 @@ async function automationTick() {
       automationState.mode = 'manual';
       automationState.gameMatchId = null;
       automationState.mediaTrackKey = null; // let game/media re-apply on next tick
-      if (automationState.savedManual) {
-        setActivity(automationState.savedManual);
-        broadcast('automation-status', { mode: 'manual', isIdle: false });
-      }
+      if (automationState.savedManual) setActivity(automationState.savedManual); else clearActivity();
+      broadcast('automation-status', { mode: 'manual', isIdle: false });
     }
 
     if (automationState.isIdle) return; // idle overrides everything
@@ -1093,7 +1022,7 @@ async function automationTick() {
     if (a.gameDetect && a.gameRules.length > 0) {
       const procs = await listRunningProcesses();
       const rule = a.gameRules.find((r) => r.process && procs.includes(r.process.toLowerCase()));
-      if (rule && automationState.mode !== 'game') {
+      if (rule && (automationState.mode !== 'game' || automationState.gameMatchId !== rule.id)) {
         if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
         automationState.mode = 'game';
         automationState.gameMatchId = rule.id;
@@ -1139,9 +1068,9 @@ async function automationTick() {
     // ---- MEDIA NOW-PLAYING --------------------------------------------
     if (a.mediaDetect && automationState.mode !== 'game') {
       const track = await getNowPlaying();
-      if (track && track.title !== automationState.mediaTrackKey) {
+      if (track && `${track.title}|${track.artist}` !== automationState.mediaTrackKey) {
         if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
-        automationState.mediaTrackKey = track.title;
+        automationState.mediaTrackKey = `${track.title}|${track.artist}`;
         automationState.mode = 'media';
         setActivity(buildMediaActivity(track));
         log.info(`Automation: now playing — ${track.title} by ${track.artist}`);
@@ -1163,11 +1092,11 @@ async function automationTick() {
       if (app && app.process !== 'electron.exe' && app.title) {
         if (automationState.activeAppKey !== app.name) {
           if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
-          automationState.activeAppKey = app.name;
+          automationState.activeAppKey = app.name; automationState.activeAppTitle=app.title;
           automationState.mode = 'activeapp';
           setActivity(buildActiveAppActivity(app));
           broadcast('automation-status', { mode: 'activeapp', app: app.name });
-        } else if (automationState.mode === 'activeapp' && automations.activeAppShowTitle) {
+        } else if (automationState.mode === 'activeapp' && automations.activeAppShowTitle && automationState.activeAppTitle !== app.title) { automationState.activeAppTitle=app.title;
           // Same app but title may have changed (e.g. new browser tab)
           setActivity(buildActiveAppActivity(app));
         }
@@ -1233,14 +1162,14 @@ async function automationTick() {
     }
 
     // ---- AMBIENT (weather / system stats) -----------------------------
-    const ambientWanted = (a.weatherEnabled || a.statsEnabled) && automationState.mode === 'manual';
+    const ambientWanted = (a.weatherEnabled || a.statsEnabled || a.batteryEnabled) && automationState.mode === 'manual';
     if (ambientWanted) {
       const now = Date.now();
       if (a.weatherEnabled && now - ambientState.lastWeatherFetch > 15 * 60 * 1000) {
         ambientState.lastWeatherFetch = now;
         ambientState.weather = await fetchWeather();
       }
-      if (a.statsEnabled && now - ambientState.lastStatsFetch > 60 * 1000) {
+      if ((a.statsEnabled||a.batteryEnabled) && now - ambientState.lastStatsFetch > 60 * 1000) {
         ambientState.lastStatsFetch = now;
         ambientState.stats = await fetchStats();
       }
@@ -1300,7 +1229,7 @@ function createTray() {
       { type: 'separator' },
       { label: rpcConnected ? 'Disconnect Discord' : 'Connect Discord', click: () => {
           if (rpcConnected) disconnectDiscord();
-          else connectDiscord(store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+          else connectDiscord(store.get('selectedDiscordType','discord'), store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
         }},
       { type: 'separator' },
       { label: 'Quick Presence', submenu: presetItems.length ? presetItems : [{ label: 'No presets', enabled: false }] },
@@ -1450,13 +1379,7 @@ function registerGlobalShortcuts() {
 }
 
 // ---------------------------------------------------------------- presets
-function loadPresets() {
-  try {
-    if (fs.existsSync(PRESETS_FILE)) {
-      return JSON.parse(fs.readFileSync(PRESETS_FILE, 'utf8'));
-    }
-  } catch (e) { /* ignore */ }
-  return [
+const DEFAULT_PRESETS = [
     { id: 'gaming', emoji: '🎮', name: 'Gaming', type: 0, details: 'Gaming', state: 'Playing an epic game', largeImageKey: null },
     { id: 'streaming', emoji: '🔴', name: 'Streaming', type: 1, details: 'Streaming', state: 'Live on Twitch', largeImageKey: null },
     { id: 'music', emoji: '🎵', name: 'Music', type: 2, details: 'Listening to Music', state: 'Favorite playlist', largeImageKey: null },
@@ -1472,6 +1395,13 @@ function loadPresets() {
     { id: 'browsing', emoji: '🌐', name: 'Browsing', type: 3, details: 'Google Chrome', state: 'Down the rabbit hole', largeImageKey: null },
     { id: 'chilling', emoji: '😎', name: 'Chilling', type: 3, details: 'Chilling', state: 'Doing nothing, professionally', largeImageKey: null },
   ];
+function loadPresets() {
+  try {
+    if (fs.existsSync(PRESETS_FILE)) {
+      const parsed=JSON.parse(fs.readFileSync(PRESETS_FILE, 'utf8')); if(Array.isArray(parsed)) return parsed.filter(p=>p&&p.name);
+    }
+  } catch (e) { /* ignore */ }
+  return DEFAULT_PRESETS.map(p=>({...p}));
 }
 
 function savePresets(presets) {
@@ -1493,28 +1423,26 @@ ipcMain.handle('get-stored-settings', async () => {
     language: store.get('language', 'en'),
     accentColor: store.get('accentColor', null),
     mediaList: getMediaList(),
-    appVersion: APP_VERSION,
+    appVersion: APP_VERSION, selectedDiscordType: store.get('selectedDiscordType','discord'), firstRunCompleted: store.get('firstRunCompleted',false),
   };
 });
 
-ipcMain.handle('save-settings', async (event, settings) => {
-  if (settings.discordAppId !== undefined) store.set('discordAppId', settings.discordAppId);
-  if (settings.profiles !== undefined) store.set('profiles', settings.profiles);
-  if (settings.activeProfile !== undefined) store.set('activeProfile', settings.activeProfile);
-  if (settings.startOnBoot !== undefined) {
-    store.set('startOnBoot', settings.startOnBoot);
-    app.setLoginItemSettings({ openAtLogin: settings.startOnBoot });
-  }
-  if (settings.minimizeToTray !== undefined) store.set('minimizeToTray', settings.minimizeToTray);
-  if (settings.autoApply !== undefined) store.set('autoApply', settings.autoApply);
-  if (settings.theme !== undefined) store.set('theme', settings.theme);
-  if (settings.language !== undefined) store.set('language', settings.language);
-  if (settings.accentColor !== undefined) store.set('accentColor', settings.accentColor);
+ipcMain.handle('save-settings', async (event, settings={}) => {
+  if (!settings || typeof settings !== 'object') return {success:false,error:'Invalid settings'};
+  if (settings.discordAppId !== undefined && core.isAppId(settings.discordAppId)) store.set('discordAppId', String(settings.discordAppId).trim());
+  if (settings.profiles !== undefined) store.set('profiles', core.dedupeProfiles(settings.profiles));
+  if (settings.activeProfile !== undefined) store.set('activeProfile', settings.activeProfile ? String(settings.activeProfile).slice(0,80) : null);
+  if (settings.startOnBoot !== undefined) { store.set('startOnBoot', !!settings.startOnBoot); app.setLoginItemSettings({ openAtLogin: !!settings.startOnBoot }); }
+  for (const k of ['minimizeToTray','autoApply','firstRunCompleted']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
+  if (settings.theme !== undefined) store.set('theme', String(settings.theme).slice(0,40));
+  if (settings.language !== undefined && ['en','es','fr','de'].includes(settings.language)) store.set('language', settings.language);
+  if (settings.accentColor !== undefined) store.set('accentColor', /^#[0-9a-f]{6}$/i.test(settings.accentColor||'')?settings.accentColor:null);
   return { success: true };
 });
 
 ipcMain.handle('set-presence', async (event, activity) => {
-  setActivity(activity);
+  const v=core.validateActivity(activity); if(!v.valid) return {success:false,error:v.message};
+  setActivity(v.activity); activity=v.activity;
   broadcast('presence-updated', { activity });
   return { success: true };
 });
@@ -1550,7 +1478,7 @@ ipcMain.handle('get-automations', async () => {
 });
 
 ipcMain.handle('save-automations', async (event, auto) => {
-  automations = { ...automations, ...auto };
+  if(!auto||typeof auto!=='object') return {success:false}; automations = { ...automations, ...auto, gameRules:Array.isArray(auto.gameRules)?auto.gameRules.slice(0,100):automations.gameRules, scheduleRules:Array.isArray(auto.scheduleRules)?auto.scheduleRules.slice(0,100):automations.scheduleRules, idleThresholdMin:core.clamp(Number(auto.idleThresholdMin)||10,1,240), schedulerIntervalMin:core.clamp(Number(auto.schedulerIntervalMin)||30,1,1440), rotationIntervalMin:core.clamp(Number(auto.rotationIntervalMin)||15,1,1440) };
   // Reset automation state so new settings take effect on next tick
   automationState.gameMatchId = null;
   automationState.mediaTrackKey = null;
@@ -1599,22 +1527,18 @@ ipcMain.handle('export-all', async () => {
 
 ipcMain.handle('import-all', async (event, data) => {
   try {
-    if (!data || typeof data !== 'object') return { success: false, error: 'Invalid backup' };
-    if (data.settings && typeof data.settings === 'object') {
-      for (const [k, v] of Object.entries(data.settings)) {
-        store.set(k, v);
-      }
-    }
-    if (Array.isArray(data.presets)) savePresets(data.presets);
+    if (!data || typeof data !== 'object' || !data.settings || typeof data.settings !== 'object') return { success: false, error: 'Invalid backup' };
+    const allowed=['discordAppId','profiles','activeProfile','startOnBoot','minimizeToTray','autoApply','theme','language','accentColor','selectedDiscordType','firstRunCompleted','automations','presenceHistory'];
+    for (const k of allowed) if (data.settings[k] !== undefined) store.set(k, k==='profiles'?core.dedupeProfiles(data.settings[k]):data.settings[k]);
+    if (data.settings.automations && typeof data.settings.automations==='object') automations={...automations,...data.settings.automations};
+    if (Array.isArray(data.presets)) savePresets(data.presets.filter(p=>p&&p.name).slice(0,200));
     return { success: true };
-  } catch (e) {
-    return { success: false, error: e.message };
-  }
+  } catch (e) { return { success: false, error: e.message }; }
 });
 
 ipcMain.handle('reset-defaults', async () => {
   try {
-    store.clear();
+    store.clear(); automations=store.get('automations',automations); currentActivity=null; currentPresenceEntry=null;
     return { success: true };
   } catch (e) {
     return { success: false, error: e.message };
@@ -1672,7 +1596,7 @@ ipcMain.handle('test-connection', async (event, { discordType, appId }) => {
 
 ipcMain.handle('copy-image-key', async (event, filename) => {
   // Return the filename as the image key (without extension for Discord asset key)
-  const key = filename.replace(/\.[^/.]+$/, ''); // Remove extension
+  const key = core.mediaKey(filename);
   return { success: true, key, filename };
 });
 
@@ -1682,17 +1606,30 @@ ipcMain.handle('save-selected-discord-type', async (event, discordType) => {
 });
 
 ipcMain.handle('open-url', async (event, url) => {
-  await shell.openExternal(url);
+  if(!core.isHttpUrl(url)) return {success:false,error:'Only http(s) URLs can be opened'}; await shell.openExternal(url);
   return { success: true };
 });
 
+ipcMain.handle('upload-media', async (event, files) => {
+  const saved=[]; const errors=[];
+  for (const f of Array.isArray(files)?files.slice(0,50):[]) {
+    const safe=core.safeMediaName(f&&f.name); const data=f&&f.data;
+    if(!safe||!data||data.length>25*1024*1024){errors.push(String(f&&f.name||'file'));continue;}
+    let dest=path.join(MEDIA_DIR,safe); let n=2;
+    while(fs.existsSync(dest)){const ext=path.extname(safe);dest=path.join(MEDIA_DIR,path.basename(safe,ext)+'-'+(n++)+ext);}
+    fs.writeFileSync(dest,Buffer.from(data)); saved.push(path.basename(dest));
+  }
+  broadcast('media-updated',{action:'upload',files:saved});
+  return {success:saved.length>0,saved,errors,mediaList:getMediaList()};
+});
+ipcMain.handle('get-default-presets', async () => DEFAULT_PRESETS.map(p=>({...p})));
 ipcMain.handle('get-media-list', async (event) => {
   return getMediaList();
 });
 
 ipcMain.handle('delete-media', async (event, filename) => {
   try {
-    const filePath = path.join(MEDIA_DIR, filename);
+    const filePath = core.safeJoin(MEDIA_DIR, path.basename(String(filename||''))); if(!filePath) return {success:false,error:'Invalid filename'};
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
       return { success: true };
@@ -1729,7 +1666,7 @@ ipcMain.handle('import-profiles', async (event, data) => {
       return { success: false, error: 'Invalid import data' };
     }
     const existing = store.get('profiles', []);
-    const merged = [...existing, ...data.profiles];
+    const merged = core.dedupeProfiles([...existing, ...data.profiles]);
     store.set('profiles', merged);
     if (data.activeProfile) store.set('activeProfile', data.activeProfile);
     return { success: true, imported: data.profiles.length };

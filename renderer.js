@@ -859,7 +859,7 @@ function initTranslations() {
 // ---------------------------------------------------------------- navigation
 function showView(viewId) {
   els.views.forEach((v) => v.classList.add('hidden'));
-  const view = document.getElementById(viewId);
+  const view = document.getElementById(viewId.startsWith('view-')?viewId:'view-'+viewId);
   if (view) view.classList.remove('hidden');
 
   els.navItems.forEach((item) => {
@@ -977,7 +977,7 @@ function initFirstRun() {
   els.firstRunConnect.addEventListener('click', async () => {
     const appId = els.firstRunAppId.value.trim() || DEFAULT_APP_ID;
     try {
-      await wickedRP.connectDiscord(appId);
+      await wickedRP.connectDiscord({discordType:selectedDiscordType,appId}); await saveSettings({discordAppId:appId});
       els.firstRunConnect.textContent = t('connected');
       els.firstRunConnect.disabled = true;
       showToast('Connected to Discord!', 'success');
@@ -1052,9 +1052,10 @@ function readForm() {
 }
 
 function validateForm(activity) {
-  if (!activity.details) {
-    return { valid: false, message: t('pleaseEnterActivity') };
-  }
+  if (activity.type===4 ? !(activity.state||activity.details) : !activity.details) return {valid:false,message:t('pleaseEnterActivity')};
+  if (activity.type===1 && !/^https?:\/\//i.test(activity.streamUrl||'')) return {valid:false,message:'Streaming needs a valid http(s) URL.'};
+  for(const b of activity.buttons||[]) if(!b.label||!/^https?:\/\//i.test(b.url||'')) return {valid:false,message:'Each button needs a label and valid http(s) URL.'};
+  if((activity.partySize||activity.partyMax)&&(!activity.partyMax||activity.partySize>activity.partyMax)) return {valid:false,message:'Party size cannot exceed party max.'};
   if (activity.appId && !/^\d{18,19}$/.test(activity.appId)) {
     return { valid: false, message: t('invalidAppId') };
   }
@@ -1070,7 +1071,11 @@ function validateForm(activity) {
   return { valid: true, message: null };
 }
 
-function writeForm(activity) {
+function writeForm(activity={}) {
+  const typeDef=ACTIVITY_TYPES.find(t=>t.type===activity.type)||ACTIVITY_TYPES[0];
+  if(els.activityTypeSelect) els.activityTypeSelect.value=typeDef.id;
+  if(els.fieldStreamUrl) els.fieldStreamUrl.value=activity.streamUrl||'';
+  const sr=document.getElementById('stream-url-row'); if(sr) sr.style.display=activity.type===1?'':'none';
   els.fieldDetails.value = activity.details || '';
   els.fieldState.value = activity.state || '';
   els.fieldAppId.value = activity.appId || '';
@@ -1086,14 +1091,8 @@ function writeForm(activity) {
   els.fieldJoinSecret.value = activity.joinSecret || '';
   els.fieldSpectateSecret.value = activity.spectateSecret || '';
 
-  if (activity.buttons && activity.buttons[0]) {
-    els.fieldBtn1Label.value = activity.buttons[0].label || '';
-    els.fieldBtn1Url.value = activity.buttons[0].url || '';
-  }
-  if (activity.buttons && activity.buttons[1]) {
-    els.fieldBtn2Label.value = activity.buttons[1].label || '';
-    els.fieldBtn2Url.value = activity.buttons[1].url || '';
-  }
+  els.fieldBtn1Label.value=activity.buttons?.[0]?.label||''; els.fieldBtn1Url.value=activity.buttons?.[0]?.url||'';
+  els.fieldBtn2Label.value=activity.buttons?.[1]?.label||''; els.fieldBtn2Url.value=activity.buttons?.[1]?.url||'';
 }
 
 // Discord activity type labels (uppercase, like Discord shows them)
@@ -1369,7 +1368,7 @@ document.addEventListener('keydown', (e) => {
     applyPresence();
   }
   if (e.key === 'Escape') {
-    clearPresence();
+    document.querySelectorAll('.modal:not(.hidden)').forEach(closeModal);
   }
   if (e.key === 'F1') {
     e.preventDefault();
@@ -1752,7 +1751,7 @@ function renderProfiles() {
     item.innerHTML = `
       <div class="profile-info">
         <div class="profile-name">${profile.favorite ? '<span class="fav-star">★</span> ' : ''}${escapeHtml(profile.name)}</div>
-        <div class="profile-activity">${escapeHtml(profile.activity.details || '')}</div>
+        <div class="profile-activity">${escapeHtml(profile.activity?.details || profile.activity?.state || '')}</div>
       </div>
       <div class="profile-actions">
         <button class="btn-ghost-sm profile-btn-fav" data-id="${profile.id}" title="${profile.favorite ? 'Unfavorite' : 'Favorite (pins to top)'}">
@@ -1765,7 +1764,7 @@ function renderProfiles() {
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.34 9.45a.5.5 0 0 1-.832.83l-9.45-3.34a.5.5 0 0 1-.832-.83l3.34-9.45a.5.5 0 0 1 1.664 0l3.34 9.45a.5.5 0 0 1 .832.83z"/></svg>
           ${t('load')}
         </button>
-        <button class="btn-danger-sm profile-btn-delete" data-id="${profile.id}" title="${t('delete')}" onclick="event.stopPropagation(); window.deleteProfile('${escapeHtml(profile.name)}', '${profile.id}')">
+        <button class="btn-danger-sm profile-btn-delete" data-id="${profile.id}" title="${t('delete')}">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
           ${t('delete')}
         </button>
@@ -1787,6 +1786,7 @@ function renderProfiles() {
     });
   });
 
+  els.profilesList.querySelectorAll('.profile-btn-delete').forEach((btn)=>btn.addEventListener('click',(e)=>{e.stopPropagation();const pr=profiles.find(p=>p.id===btn.dataset.id);deleteProfile(pr?pr.name:'',btn.dataset.id);}));
   els.profilesList.querySelectorAll('.profile-btn-load').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.id;
@@ -1807,7 +1807,7 @@ async function deleteProfile(name, id) {
   if (!confirm(t('deleteConfirm'))) return;
   profiles = profiles.filter((p) => p.id !== id);
   if (activeProfileId === id) activeProfileId = null;
-  await saveSettings({ profiles, activeProfile });
+  await saveSettings({ profiles, activeProfile: activeProfileId });
   renderProfiles();
 }
 
@@ -1897,15 +1897,17 @@ function renderMedia() {
         <div class="media-size">${(media.size / 1024).toFixed(1)} KB</div>
       </div>
       <div class="media-actions">
-        <button class="btn-icon media-copy-key" title="Copy Image Key" onclick="event.stopPropagation(); window.copyImageKeyFromMedia('${escapeHtml(media.name)}')">
+        <button class="btn-icon media-copy-key" title="Copy Image Key" data-name="${escapeHtml(media.name)}">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
-        <button class="media-delete" title="Delete" onclick="event.stopPropagation(); window.deleteMedia('${escapeHtml(media.name)}')">×</button>
+        <button class="media-delete" title="Delete" data-name="${escapeHtml(media.name)}">×</button>
       </div>
     `;
     els.mediaList.appendChild(item);
   });
 
+  els.mediaList.querySelectorAll('.media-copy-key').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();window.copyImageKeyFromMedia(b.dataset.name);}));
+  els.mediaList.querySelectorAll('.media-delete').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteMedia(b.dataset.name);}));
   els.useMediaBtn.disabled = !selectedMedia;
 }
 
@@ -1940,16 +1942,16 @@ window.copyImageKeyFromMedia = async (filename) => {
 };
 
 els.mediaUpload.addEventListener('change', async (e) => {
-  const files = e.target.files;
-  if (!files.length) return;
-
-  showToast(t('mediaUploaded'), 'success');
-  e.target.value = '';
+  const files=[...e.target.files]; if(!files.length)return;
+  try{const payload=[]; for(const f of files){payload.push({name:f.name,data:new Uint8Array(await f.arrayBuffer())});}
+  const r=await wickedRP.uploadMedia(payload); mediaList=r.mediaList||mediaList; renderMedia();
+  showToast(r.saved?.length?`${r.saved.length} file(s) uploaded.`:'Upload failed — supported images/videos up to 25 MB.',r.saved?.length?'success':'error');
+  }catch(err){showToast('Upload failed: '+err.message,'error');} e.target.value='';
 });
 
 els.useMediaBtn.addEventListener('click', () => {
   if (!selectedMedia) return;
-  els.fieldLargeImage.value = selectedMedia;
+  els.fieldLargeImage.value = selectedMedia.replace(/\.[^/.]+$/,'');
   updatePreview(readForm(), rpcConnected);
   showView('presence');
   showToast(`Selected image: ${selectedMedia}`, 'success');
@@ -2017,6 +2019,7 @@ async function loadSettings() {
 }
 
 els.btnSaveSettings.addEventListener('click', async () => {
+  if(!/^\d{17,20}$/.test(els.settingAppId.value.trim())){showToast(t('invalidAppId'),'error');return;}
   await saveSettings({
     startOnBoot: els.settingStartOnBoot.checked,
     minimizeToTray: els.settingMinimizeToTray.checked,
@@ -2490,7 +2493,7 @@ function initCustomization() {
 
 // Restore missing built-in presets (existing custom presets are kept)
 async function restoreDefaultPresets() {
-  const defaults = await wickedRP.getPresets();
+  const defaults = await wickedRP.getDefaultPresets();
   let added = 0;
   defaults.forEach((d) => {
     if (!presets.some((p) => p.id === d.id)) {
@@ -2567,7 +2570,7 @@ function initShareCodes() {
     const id = btn.dataset.id;
     const profile = profiles.find((p) => p.id === id);
     if (!profile) return;
-    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ n: profile.name, a: profile.activity }))));
+    const code='WRP2.'+btoa(unescape(encodeURIComponent(JSON.stringify({v:2,n:profile.name,a:profile.activity})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
     try {
       await navigator.clipboard.writeText(code);
       showToast('Share code copied — send it to a friend!', 'success');
@@ -2579,9 +2582,9 @@ function initShareCodes() {
 
 async function importShareCode(code) {
   try {
-    const json = decodeURIComponent(escape(atob(code.trim())));
+    let raw=code.trim(); if(raw.startsWith('WRP2.')) raw=raw.slice(5).replace(/-/g,'+').replace(/_/g,'/'); const json=decodeURIComponent(escape(atob(raw)));
     const data = JSON.parse(json);
-    if (!data.n || !data.a) throw new Error('bad code');
+    if (!data.n || !data.a || !(data.a.details||data.a.state)) throw new Error('bad code');
     const id = 'profile-' + Date.now();
     profiles.push({ id, name: data.n + ' (shared)', activity: data.a, createdAt: Date.now() });
     await saveSettings({ profiles });
@@ -2594,12 +2597,10 @@ async function importShareCode(code) {
 
 // ---------------------------------------------------------------- helpers
 async function saveSettings(partial) {
-  const settings = await wickedRP.getStoredSettings();
-  const merged = { ...settings, ...partial };
-  await wickedRP.saveSettings(merged);
-  if (merged.profiles) profiles = merged.profiles;
-  if (merged.activeProfile !== undefined) activeProfileId = merged.activeProfile;
-  if (merged.discordAppId !== undefined) els.discordAppId.value = merged.discordAppId;
+  await wickedRP.saveSettings(partial);
+  if (partial.profiles) profiles = partial.profiles;
+  if (partial.activeProfile !== undefined) activeProfileId = partial.activeProfile;
+  if (partial.discordAppId !== undefined && els.discordAppId) els.discordAppId.value = partial.discordAppId;
 }
 
 function escapeHtml(text) {
@@ -2621,9 +2622,7 @@ function showToast(message, type = 'info') {
   }, 3000);
 }
 
-function storeSettingsFlag(key, value) {
-  // Store in memory for this session; persisted via settings save
-}
+function storeSettingsFlag(key, value) { saveSettings({[key]:value}); }
 
 // Editable profile name (updates the Discord profile preview instantly)
 const dprofileNameInput = document.getElementById('dprofile-name-input');
@@ -2669,10 +2668,13 @@ const dprofileAbout = document.getElementById('dprofile-about-input');
 });
 
 // ---------------------------------------------------------------- init
+document.querySelectorAll('[data-open-url]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();wickedRP.openUrl(el.dataset.openUrl);}));
+document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('click',()=>{showView(el.dataset.showView);loadMedia();}));
 (async () => {
   try {
+    els.activityTypeSelect.innerHTML = ACTIVITY_TYPES.map((a) => `<option value="${a.id}">${a.icon} ${t('activityTypes')[a.id]}</option>`).join('');
     autoApplyPending = true;
-    await loadSettings();
+    await loadSettings(); const fv=document.getElementById('footer-version'); if(fv){const st=await wickedRP.getStoredSettings(); fv.textContent='v'+(st.appVersion||'');}
     await loadProfiles();
     await loadPresetsData();
     initThemes();
@@ -2690,10 +2692,6 @@ const dprofileAbout = document.getElementById('dprofile-about-input');
     updatePreview(readForm(), rpcConnected);
     updateGettingStartedCard();
 
-    // Initialize activity type selector
-    els.activityTypeSelect.innerHTML = ACTIVITY_TYPES.map(
-      (a) => `<option value="${a.id}">${a.icon} ${t('activityTypes')[a.id]}</option>`
-    ).join('');
 
     // Check if first run
     const settings = await wickedRP.getStoredSettings();
