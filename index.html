@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wicked RP — Discord Rich Presence</title>
   <meta name="theme-color" content="#0a0b0e">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:47321 https://cdn.discordapp.com; media-src 'self' blob: http://127.0.0.1:47321; connect-src 'self' http://127.0.0.1:47321 https://cdn.discordapp.com; object-src 'none'; base-uri 'none'">
   <link rel="icon" href="assets/favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -64,7 +65,7 @@
             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
             <span>Test Connection</span>
           </button>
-          <button class="btn-dev-portal" id="btn-dev-portal" onclick="wickedRP.openUrl('https://discord.com/developers/applications')" title="Open Discord Developer Portal">
+          <button class="btn-dev-portal" id="btn-dev-portal" data-open-url='https://discord.com/developers/applications' title="Open Discord Developer Portal">
             <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2.163c3.204 0 3.584.012 4.85.071 3.252.144 4.771 1.691 4.919 4.919.059 1.265.072 1.646.072 4.85 0 3.203-.013 3.583-.071 4.85-.144 3.252-1.692 4.771-4.919 4.919-1.265.059-1.646.072-4.85.072-3.203 0-3.583-.013-4.85-.071-3.252-.144-4.771-1.691-4.919-4.919-.059-1.265-.072-1.646-.072-4.85 0-3.203.013-3.583.071-4.85.144-3.252 1.692-4.771 4.919-4.919 1.265-.059 1.646-.072 4.85-.072zm1.042 12.094c-.692.045-1.177.24-1.632.591-.48.37-.885 1.06-.788 2.276.095 1.22-.616 2.266-1.535 2.692-.298.137-2.392 1.083-3.355 1.325-.292.075-2.707.262-2.95.143-.922-.453-.932-2.01-.155-2.859.276-.303 2.47-.989 3.43-.588 1.433.597 2.243 1.595 2.471 2.516.07.277-.137 1.498-1.073 1.949-.911.437-2.547.708-3.649.273-1.123-.442-2.298-1.644-2.596-3.078-.129-.612-.002-2.161 1.047-2.902 1.29-.916 3.48-.963 4.339-.346.73.525.998 1.787.48 2.59-.344.533-.616 1.031-1.074 1.475-.707.685-1.307 1.371-1.646 2.045-.132.261-.125 3.392.862 4.293.925.848 2.491.997 3.246.487.429-.29 2.669-2.093 3.488-1.421.457.376 1.035.907 1.505 1.543.736.994.321 3.466-.317 4.07-.736.694-2.477.666-3.189-.149-.402-.458-.797-1.45-.716-2.478.114-1.458.997-2.571 1.95-2.782 1.195-.265 2.727-.047 3.547.485.727.47 1.468.944 2.295 1.418.485.278 2.23.909 2.949 1.134.613.193 3.021.399 3.29-.306.182-.476-.111-2.172-.692-2.784-.562-.594-1.133-1.188-1.699-1.761z"/></svg>
             <span>Dev Portal</span>
           </button>
@@ -116,12 +117,12 @@
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           Help & Manual
         </button>
-        <a class="footer-link" href="#" onclick="wickedRP.openUrl('https://discord.gg/YwNQdu5pyh'); return false;" data-i18n="discordServer">
+        <a class="footer-link" href="#" data-open-url='https://discord.gg/YwNQdu5pyh' data-i18n="discordServer">
           <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2.163c3.204 0 3.584.012 4.85.071 3.252.144 4.771 1.691 4.919 4.919.059 1.265.072 1.646.072 4.85 0 3.203-.013 3.583-.071 4.85-.144 3.252-1.692 4.771-4.919 4.919-1.265.059-1.646.072-4.85.072-3.203 0-3.583-.013-4.85-.071-3.252-.144-4.771-1.691-4.919-4.919-.059-1.265-.072-1.646-.072-4.85 0-3.203.013-3.583.071-4.85.144-3.252 1.692-4.771 4.919-4.919 1.265-.059 1.646-.072 4.85-.072zm1.042 12.094c-.692.045-1.177.24-1.632.591-.48.37-.885 1.06-.788 2.276.095 1.22-.616 2.266-1.535 2.692-.298.137-2.392 1.083-3.355 1.325-.292.075-2.707.262-2.95.143-.922-.453-.932-2.01-.155-2.859.276-.303 2.47-.989 3.43-.588 1.433.597 2.243 1.595 2.471 2.516.07.277-.137 1.498-1.073 1.949-.911.437-2.547.708-3.649.273-1.123-.442-2.298-1.644-2.596-3.078-.129-.612-.002-2.161 1.047-2.902 1.29-.916 3.48-.963 4.339-.346.73.525.998 1.787.48 2.59-.344.533-.616 1.031-1.074 1.475-.707.685-1.307 1.371-1.646 2.045-.132.261-.125 3.392.862 4.293.925.848 2.491.997 3.246.487.429-.29 2.669-2.093 3.488-1.421.457.376 1.035.907 1.505 1.543.736.994.321 3.466-.317 4.07-.736.694-2.477.666-3.189-.149-.402-.458-.797-1.45-.716-2.478.114-1.458.997-2.571 1.95-2.782 1.195-.265 2.727-.047 3.547.485.727.47 1.468.944 2.295 1.418.485.278 2.23.909 2.949 1.134.613.193 3.021.399 3.29-.306.182-.476-.111-2.172-.692-2.784-.562-.594-1.133-1.188-1.699-1.761z"/></svg>
           Discord
         </a>
         <!-- GitHub link removed per owner request -->
-        <div class="footer-version" id="footer-version" data-i18n="version">v2.1.0</div>
+        <div class="footer-version" id="footer-version" data-i18n="version">v2.6.0</div>
       </div>
     </aside>
 
@@ -327,7 +328,7 @@
                     <label>Large Image Key</label>
                     <div class="input-group">
                       <input type="text" id="field-large-image" placeholder="Image key from Media Manager">
-                      <button class="btn-icon" title="Open Media Manager" onclick="showView('media')">
+                      <button class="btn-icon" title="Open Media Manager" data-show-view="media">
                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/></svg>
                       </button>
                     </div>
@@ -343,7 +344,7 @@
                     <label>Small Image Key</label>
                     <div class="input-group">
                       <input type="text" id="field-small-image" placeholder="Small asset key">
-                      <button class="btn-icon" title="Open Media Manager" onclick="showView('media')">
+                      <button class="btn-icon" title="Open Media Manager" data-show-view="media">
                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/></svg>
                       </button>
                     </div>
@@ -854,7 +855,7 @@
             <div class="setting-row">
               <div class="setting-info">
                 <label class="setting-label">Your presence is scriptable</label>
-                <p class="setting-desc">Open <a href="#" onclick="wickedRP.openUrl('http://127.0.0.1:47321/'); return false;">http://127.0.0.1:47321</a> on this PC (or your phone on the same Wi-Fi, using your PC's IP) to control your presence remotely.<br><br>
+                <p class="setting-desc">Open <a href="#" data-open-url='http://127.0.0.1:47321/'>http://127.0.0.1:47321</a> on this PC (or your phone on the same Wi-Fi, using your PC's IP) to control your presence remotely.<br><br>
                 API: GET <code>/api/status</code> · POST <code>/api/presence</code> {details, state} · POST <code>/api/clear</code> · GET <code>/api/profiles</code> · POST <code>/api/profiles/apply</code> {name}</p>
               </div>
             </div>
@@ -1009,7 +1010,7 @@
             <div class="setting-row">
               <div class="setting-info">
                 <label class="setting-label" data-i18n="defaultAppId">Default Application ID</label>
-                <p class="setting-desc">Get one at the <a href="#" onclick="wickedRP.openUrl('https://discord.com/developers/applications'); return false;">Discord Developer Portal</a>. Custom image assets require a verified Discord application.</p>
+                <p class="setting-desc">Get one at the <a href="#" data-open-url='https://discord.com/developers/applications'>Discord Developer Portal</a>. Custom image assets require a verified Discord application.</p>
               </div>
               <div class="input-group wide">
                 <input type="text" id="setting-app-id" placeholder="e.g. 1573677093601017927" spellcheck="false" maxlength="20">
@@ -1214,7 +1215,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" id="btn-close-help-footer" data-i18n="close">Close</button>
-        <button class="btn btn-primary" onclick="wickedRP.openUrl('https://discord.com/developers/applications')">
+        <button class="btn btn-primary" data-open-url='https://discord.com/developers/applications'>
           Open Developer Portal
         </button>
       </div>
@@ -1239,7 +1240,7 @@
               <input type="text" id="first-run-app-id" placeholder="e.g. 1573677093601017927">
             <button class="btn btn-primary" id="first-run-connect" style="margin-top:10px;">Connect to Discord</button>
             </div>
-            <p class="first-run-hint">Get your Application ID at the <a href="#" onclick="wickedRP.openUrl('https://discord.com/developers/applications'); return false;">Discord Developer Portal</a></p>
+            <p class="first-run-hint">Get your Application ID at the <a href="#" data-open-url='https://discord.com/developers/applications'>Discord Developer Portal</a></p>
           </div>
           <div class="first-run-step hidden" id="first-run-step-2">
             <h3>Step 2: Create Your First Presence</h3>
