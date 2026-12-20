@@ -1247,7 +1247,7 @@ setInterval(renderPreviewElapsed, 1000);
 let tempRestoreTimer = null;
 let tempRestoreActivity = null;
 
-function applyPresence() {
+async function applyPresence() {
   const activity = readForm();
   const validation = validateForm(activity);
   if (!validation.valid) {
@@ -1276,7 +1276,9 @@ function applyPresence() {
     showToast(t('presenceApplied'), 'success');
   }
 
-  wickedRP.setPresence(activity);
+  const res = await wickedRP.setPresence(activity);
+  if (res && res.success===false) { showToast(res.error||'Discord rejected presence — check account is connected','error'); return; }
+  if (!rpcConnected) showToast('Saved — will show when Discord connects. Open Discord first.','info');
   updatePreview(activity, rpcConnected);
   advanceGettingStarted();
 }
