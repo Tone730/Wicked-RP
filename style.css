@@ -2333,3 +2333,20 @@ kbd:focus-visible { outline: 2px solid var(--accent); }
 /* Enhance */
 #view-enhance input[type=text],#view-enhance input[type=number],#view-enhance textarea,#view-enhance select{background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px}
 #enh-templates .preset-card{min-height:64px}
+
+/* ===== v3.2 visual overhaul ===== */
+body{background:radial-gradient(1000px 600px at 15% -10%,rgba(235,69,158,.18),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(88,101,242,.20),transparent 55%),var(--bg)}
+.card,.panel,.preview-panel,.section{background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid var(--glass-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);backdrop-filter:blur(14px)}
+button,.btn{transition:var(--transition)}
+button:hover,.btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px var(--accent-glow)}
+button:active,.btn:active{transform:translateY(0) scale(.98)}
+input,select,textarea{border-radius:10px!important;transition:var(--transition)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-glow)}
+.account-btn{border-radius:12px;padding:10px 12px}
+.account-btn.active{outline:2px solid var(--accent);box-shadow:0 0 18px var(--accent-glow)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:8px}::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+.sidebar{backdrop-filter:blur(18px);background:rgba(12,12,14,.72)}
+.nav-item{border-radius:12px;transition:var(--transition)}
+.nav-item:hover{background:var(--glass-hover)}
+.nav-item.active{background:linear-gradient(90deg,var(--accent-glow),transparent);border-left:3px solid var(--accent)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
