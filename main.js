@@ -18,6 +18,7 @@ const log = require('electron-log');
 const chokidar = require('chokidar');
 const core = require('./lib/core');
 const features = require('./lib/features');
+const accounts = require('./lib/accounts');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -87,6 +88,7 @@ const DISCORD_INSTANCES = [
   { id: 'discord', name: 'Discord', processName: 'Discord.exe', pipeBase: '\\\\?\\pipe\\discord-ipc-' },
   { id: 'discordptb', name: 'Discord PTB', processName: 'DiscordPTB.exe', pipeBase: '\\\\?\\pipe\\discord-ipc-' },
   { id: 'discordcanary', name: 'Discord Canary', processName: 'DiscordCanary.exe', pipeBase: '\\\\?\\pipe\\discord-ipc-' },
+  { id: 'discorddevelopment', name: 'Discord Development', processName: 'DiscordDevelopment.exe', pipeBase: '\\\\?\\pipe\\discord-ipc-' },
 ];
 
 let processListCache = { at: 0, procs: [] };
@@ -505,7 +507,8 @@ function connectDiscord(discordType, appId) {
 function getConnectedInstances() {
   return activeDiscordTypes.map((t) => {
     const inst = DISCORD_INSTANCES.find((i) => i.id === t);
-    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false };
+    const user = rpcClients[t]?.user || null;
+    return { id: t, name: inst ? inst.name : t, connected: rpcClients[t]?.connected || false, user, label: accounts.accountLabel({ name: inst ? inst.name : t, user }) };
   });
 }
 
@@ -1495,6 +1498,21 @@ ipcMain.handle('get-discord-instances', async (event) => {
 
 ipcMain.handle('get-connected-instances', async (event) => {
   return getConnectedInstances();
+});
+
+ipcMain.handle('switch-discord-account', async (event, discordType) => {
+  const running = await getDiscordInstances();
+  const merged = running.map((r) => {
+    const conn = getConnectedInstances().find((c) => c.id === r.id);
+    return { ...r, connected: !!conn?.connected, user: conn?.user || null };
+  });
+  const result = accounts.switchTarget(merged, discordType);
+  if (!result.ok) return result;
+  store.set('selectedDiscordType', result.selectedId);
+  if (result.needsConnect) connectDiscord(result.selectedId, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+  else if (currentActivity) setActivity(currentActivity, result.selectedId);
+  broadcast('rpc-status', { connected: rpcConnected, discordType: result.selectedId, user: result.target.user, instances: getConnectedInstances() });
+  return result;
 });
 
 ipcMain.handle('get-automations', async () => {

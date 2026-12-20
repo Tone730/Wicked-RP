@@ -1710,18 +1710,26 @@ function renderDiscordInstances() {
     if (statusCard) statusCard.parentNode.insertBefore(statusEl, statusCard.nextSibling);
   }
 
-  const runningCount = discordInstances.length;
-  const connectedCount = connectedInstances.filter((i) => i.connected).length;
-
-  if (runningCount === 0) {
-    statusEl.innerHTML = '<span style="color:var(--text-dim);font-size:11px;">No Discord detected</span>';
+  if (discordInstances.length === 0) {
+    statusEl.innerHTML = '<span style="color:var(--text-dim);font-size:11px;">No Discord detected — open Discord, PTB, or Canary</span>';
     statusEl.style.display = 'block';
-  } else {
-    const names = discordInstances.map((d) => d.name).join(', ');
-    const connBadge = connectedCount > 0 ? ` <span style="color:var(--success);font-weight:bold;">(${connectedCount} connected)</span>` : '';
-    statusEl.innerHTML = `<span style="color:var(--text-muted);font-size:11px;">Discord: ${names}${connBadge}</span>`;
-    statusEl.style.display = 'block';
+    return;
   }
+  statusEl.innerHTML = discordInstances.map((d) => {
+    const conn = connectedInstances.find((i) => i.id === d.id);
+    const label = conn?.label || d.name;
+    const active = d.id === selectedDiscordType;
+    return `<button class="discord-account-btn" data-type="${d.id}" style="margin:2px;padding:6px 10px;border-radius:8px;cursor:pointer;${active ? 'outline:2px solid var(--success);font-weight:bold;' : ''}">${active ? '● ' : ''}${label}${conn?.connected ? '' : ' (click to connect)'}</button>`;
+  }).join('');
+  statusEl.style.display = 'block';
+  statusEl.querySelectorAll('.discord-account-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const result = await wickedRP.switchDiscordAccount(btn.dataset.type);
+      if (result?.ok) { selectedDiscordType = result.selectedId; showToast(result.message, 'success'); }
+      else showToast(result?.error || 'Could not switch account', 'error');
+      setTimeout(loadDiscordInstances, 1200);
+    });
+  });
 }
 
 function selectDiscordType(type) {
