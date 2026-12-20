@@ -10,3 +10,8 @@ test('switch shows correct account',()=>{const inst=[{id:'discord',name:'Discord
  assert.deepEqual(a.applyTargets(inst,'discordcanary'),['discordcanary']);
  assert.deepEqual(a.applyTargets(inst,'discord',true),['discord','discordcanary']);});
 test('switch missing client errors clearly',()=>{assert.equal(a.switchTarget([],'discordptb').ok,false);});
+test('avatar/profile/summary',()=>{const u={id:'123456789012345678',username:'wick',avatar:'abc'};
+ assert.match(a.avatarUrl(u),/cdn\.discordapp\.com\/avatars/);
+ const inst={id:'discord',user:u};const asg=a.assignProfile({},inst,'p1');
+ assert.equal(a.profileForAccount(asg,inst),'p1');
+ assert.equal(a.accountSummary([{...inst,name:'Discord',connected:true}],'discord').connected,1);});
