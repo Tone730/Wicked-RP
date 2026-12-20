@@ -7,3 +7,5 @@ Wicked RP — feature ideas reimplemented (no code copied) with thanks to:
 - phineas/lanyard — presence API/widget ideas. thatonecalculator/discordrpcmaker — button builder ideas.
 - NoPlagiarism/awesome-discord-activities (CC0 list) — project survey.
 Skipped: Vencord CustomRPC / Kizzy-style client modification and selfbot/gateway presence (Discord ToS risk), Spotify/YouTube account APIs requiring user app credentials (SMTC now-playing covers local playback keyless).
+
+CustomRP feature inspiration: maximmax42/Discord-CustomRP (MIT).
