@@ -24,7 +24,7 @@ const { execFile } = require('child_process');
 
 const store = new Store();
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
+app.on('second-instance', () => { if (!mainWindow) createMainWindow(); else { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
 
 // ---------------------------------------------------------------- constants
 const DEFAULT_DISCORD_APP_ID = '1573677093601017927';
@@ -407,9 +407,8 @@ function createMainWindow() {
     mainWindow.show();
   });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  mainWindow.on('close', (e) => { if (!isQuitting && store.get('minimizeToTray', true)) { e.preventDefault(); mainWindow.hide(); } });
+  mainWindow.on('closed', () => { mainWindow = null; });
 
   mainWindow.on('resize', () => saveWindowState(mainWindow));
   mainWindow.on('move', () => saveWindowState(mainWindow));
@@ -512,7 +511,7 @@ function getConnectedInstances() {
   });
 }
 
-function setActivity(activity, discordType = null) {
+async function setActivity(activity, discordType = null) {
   activity = core.sanitizeActivity(activity);
   currentActivity = activity;
   recordPresenceStart(activity);
@@ -520,10 +519,8 @@ function setActivity(activity, discordType = null) {
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
     if (!clientData || !clientData.connected || !clientData.client) continue;
-    clientData.client.setActivity(core.rpcActivity(activity)).catch((err) => {
-      log.error(`Failed to set activity for ${type}:`, err.message);
-      broadcast('rpc-error', { message: err.message, discordType: type });
-    });
+    try { await clientData.client.setActivity(core.rpcActivity(activity)); }
+    catch (err) { log.error(`Failed to set activity for ${type}:`, err.message); broadcast('rpc-error', { message: err.message, discordType: type }); throw err; }
   }
 }
 
@@ -1358,11 +1355,7 @@ process.on('uncaughtException', (err) => {
   log.error('Uncaught exception (app continues running):', err.message);
 });
 
-app.on('window-all-closed', (e) => {
-  if (process.platform !== 'darwin') {
-    e.preventDefault();
-  }
-});
+app.on('window-all-closed', () => { if (!store.get('minimizeToTray', true)) app.quit(); });
 
 app.on('before-quit', () => {
   isQuitting = true;
@@ -1461,7 +1454,7 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
 
 ipcMain.handle('set-presence', async (event, activity) => {
   const v=core.validateActivity(activity); if(!v.valid) return {success:false,error:v.message};
-  setActivity(v.activity); activity=v.activity;
+  try{await setActivity(v.activity);}catch(e){return{success:false,error:e.message};} activity=v.activity;
   broadcast('presence-updated', { activity });
   return { success: true };
 });
