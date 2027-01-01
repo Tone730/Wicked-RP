@@ -1034,6 +1034,19 @@
           <div class="settings-section"><h3 class="section-title">🎨 Themes Gallery + Custom CSS</h3><div id="enh-themes" style="display:flex;gap:8px;flex-wrap:wrap"></div>
             <textarea id="enh-custom-css" rows="5" style="width:100%;margin-top:10px" placeholder="/* custom CSS — no @import/url() */"></textarea>
             <button class="btn btn-outline" id="btn-css-apply">Apply CSS</button></div>
+          <div class="settings-section"><h3 class="section-title">🚀 More Tools</h3>
+            <p class="field-hint">Quick statuses, seasonal preset, presence score, countdown/goal/promo/shop/stream/music builders. Clicking loads the presence form — review, then Apply.</p>
+            <div id="enh-quick" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button class="btn btn-outline" id="btn-lint">📊 Score My Presence</button>
+              <button class="btn btn-outline" id="btn-more-countdown">⏳ Countdown (24h)</button>
+              <button class="btn btn-outline" id="btn-more-goal">🎯 Goal 750/1000</button>
+              <button class="btn btn-outline" id="btn-more-promo">🤝 Server Promo</button>
+              <button class="btn btn-outline" id="btn-more-shop">🛒 Shop Drop</button>
+            </div>
+            <label class="field-label" style="margin-top:10px">Music / video link → presence (Spotify, SoundCloud, YouTube)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-music-url" placeholder="https://open.spotify.com/track/..." style="flex:1"><button class="btn btn-outline" id="btn-more-music">Build</button></div>
+            <p class="field-hint" id="enh-lint-result"></p></div>
           <div class="settings-section"><h3 class="section-title">🧩 Plugins (declarative)</h3><p class="field-hint" id="enh-plugins-dir"></p><div id="enh-plugins"></div>
             <p class="field-hint">Drop JSON manifests in the plugins folder: {id,name,version,templates:[{name,activity}]}. No arbitrary code runs.</p></div>
           <div class="settings-section"><h3 class="section-title">🖼️ Asset Manager Guidance</h3>

@@ -127,6 +127,10 @@ Inspired by [Custom RP](https://github.com/maximmax42/Discord-CustomRP) by maxim
 
 Built with [Electron](https://www.electronjs.org/) and [discord-rpc](https://github.com/jaboltz/discord-rpc).
 
+## More Tools (v3.5)
+
+Presence score/lint, quick statuses, seasonal preset, countdown/goal/promo/shop/stream kits, music-link builder, UTM tagging, profile merge/assignment planner. See `docs/MORE.md`.
+
 ## Round 2
 
 Variables/macros, automation rules, integrations, presence-card/OBS export, packs, analytics, accessibility, low-power mode. See `docs/ROUND2.md`.

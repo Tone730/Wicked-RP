@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('wickedRP', {
   convertClip: (opts) => ipcRenderer.invoke('convert-clip', opts),
   listPlugins: () => ipcRenderer.invoke('list-plugins'),
   testWebhook: () => ipcRenderer.invoke('test-webhook'),
+  lintPresence: (activity) => ipcRenderer.invoke('lint-presence', activity),
+  moreTool: (action, opts) => ipcRenderer.invoke('more-tool', { action, opts }),
   // Utilities
   openUrl: (url) => ipcRenderer.invoke('open-url', url),
 

@@ -22,6 +22,7 @@ const accounts = require('./lib/accounts');
 const { DiscordIpcClient, pickPipe, PipeAllocator } = require('./lib/discord-ipc');
 const { presenceHealth } = require('./lib/health');
 const mediaPresence = require('./lib/media-presence');
+const more = require('./lib/more');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -1834,7 +1835,11 @@ ipcMain.handle('import-profiles', async (event, data) => {
   }
 });
 
-ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY}));
+ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY,more:{quick:more.QUICK_STATUSES,seasonal:more.seasonalPreset()}}));
+ipcMain.handle('lint-presence',async(event,activity)=>more.lintPresence(activity||{}));
+ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{const tools={countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,music:o=>{const r=more.parseMusicLink(o.url);return r?r.activity:null;}};
+ const fn=tools[action];if(!fn)return{success:false,error:'Unknown tool'};const activity=fn(opts||{});
+ return activity?{success:true,activity}:{success:false,error:'Could not build that presence — check the link.'};});
 ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};
  const css=features.sanitizeCss(data.customCss??enhancements.customCss); if(!css.ok)return{success:false,error:css.error};
  enhancements={...enhancements,...data,customCss:css.css,animatedRotationMin:core.clamp(Number(data.animatedRotationMin)||5,1,1440),hotkeys:{...enhancements.hotkeys,...(data.hotkeys||{})}};

@@ -1,4 +1,7 @@
 # Changelog
+## 3.5.0
+- More Tools: presence score/lint with fix list, 12 quick statuses (AFK/BRB/DND/LFG/shop/sleeping…), seasonal preset, countdown + goal presence, server promo kit, shop drop, stream kit + checklist, music-link builder (Spotify/SoundCloud/YouTube), UTM link tagging, asset-key slug helper, unicode text styles, duplicate-profile finder, profile merge with rename, per-account assignment planner with duplicate-account warnings, break reminders, snapshot diff, shuffle bag. Wired into Enhance → More Tools; automation stays click-only.
+
 ## 3.4.0
 - Multi-account max: Discord/PTB/Canary/Development cards with avatar + real display name/@username from READY, multi-select checkboxes (presence to several accounts at once), primary account, Only this, Select all connected, per-account Apply/Clear/profile, duplicate-account warning, Resync account names (fresh READY read after switching accounts inside a client), sync summary. Deselecting clears presence there; presence never lands on unselected accounts.
 - GIF/clip/video max: animated external GIF/WebP/AVIF in BOTH large + small slots, Set Large/Small/Both, clip/video/YouTube/Twitch link as Watch Clip pill button (Streaming type for Twitch/YouTube), rotation playlist with shuffle + slot choice (off by default).
