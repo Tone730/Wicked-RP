@@ -72,3 +72,5 @@ theme preset CSS vars, schedule priority + source priority helpers.
   squad spots, commissions open/closed, tournament competing, mood scale,
   travel countdown + world-clock availability (manual entry, no tracking),
   creative/design presence, link-in-bio pill card.
+
+- CustomRP re-check (2027-01-01): check-for-updates, start minimised, status display type were the relevant missing pieces — added in v3.12.0. Already present: startup, tray, F1 manual, presets/.crp, details/state/image URLs, name field, custom timestamps, languages (4 vs their dozens — roadmap), winget/portable (release packaging, roadmap).

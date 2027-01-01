@@ -140,6 +140,13 @@
 
     <!-- Main content -->
     <main class="main">
+      <div id="update-banner" class="hidden" style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;margin:10px 14px 0;border-radius:12px;background:linear-gradient(135deg,rgba(255,59,48,.18),rgba(139,92,246,.18));border:1px solid rgba(255,255,255,.14)">
+        <span id="update-banner-text">Update available</span>
+        <span style="display:flex;gap:8px">
+          <button class="btn btn-primary btn-sm" id="btn-update-now">Update now</button>
+          <button class="btn btn-outline btn-sm" id="btn-update-later">Later</button>
+        </span>
+      </div>
       <!-- ===== PRESENCE VIEW ===== -->
       <section class="view" id="view-presence">
         <header class="view-header">
@@ -300,6 +307,14 @@
                   <option value="custom">💬 Custom Status</option>
                   <option value="competing">🏆 Competing</option>
                 </select>
+                <label style="display:block;margin-top:10px">Member-list shows</label>
+                <select id="field-status-display">
+                  <option value="">Activity name (default)</option>
+                  <option value="0">Name</option>
+                  <option value="1">Details</option>
+                  <option value="2">State</option>
+                </select>
+                <p class="field-hint">Which field Discord shows next to your name in the member list (CustomRP status display type).</p>
               </div>
 
               <div class="form-section" id="stream-url-row" style="display:none;">
@@ -1247,6 +1262,30 @@
 
         <div class="settings-container glass">
           <div class="settings-section">
+            <h3 class="section-title">⬆️ Updates</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Wicked RP <span id="update-current-version"></span></label>
+                <p class="setting-desc" id="update-status-text">Click Check now to look for updates. Download and install only happen when you click.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-outline btn-sm" id="btn-update-check">Check now</button>
+                <button class="btn btn-primary btn-sm hidden" id="btn-update-download">Update now</button>
+                <button class="btn btn-primary btn-sm hidden" id="btn-update-install">Restart &amp; install</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Check for updates when Wicked RP opens</label>
+                <p class="setting-desc">On by default. It only checks and tells you — nothing downloads or installs until you click Update now.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="setting-update-check" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="settings-section">
             <h3 class="section-title" data-i18n="general">General</h3>
             <div class="setting-row">
               <div class="setting-info">
@@ -1265,6 +1304,16 @@
               </div>
               <label class="toggle-switch">
                 <input type="checkbox" id="setting-minimize-to-tray" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="setting-label">Start minimised to tray</label>
+                <p class="setting-desc">Open straight into the system tray with no window popping up (CustomRP-style). Click the tray icon to open.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="setting-start-minimised">
                 <span class="toggle-slider"></span>
               </label>
             </div>

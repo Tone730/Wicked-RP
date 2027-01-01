@@ -33,6 +33,7 @@ const harvest5 = require('./lib/harvest5');
 const soundboard = require('./lib/soundboard');
 const profileCustom = require('./lib/profile-custom');
 const vfx = require('./lib/vfx');
+const updatesLib = require('./lib/updates');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -419,7 +420,9 @@ function createMainWindow() {
 
   mainWindow.once('ready-to-show', () => {
     if (state.maximized) mainWindow.maximize();
-    mainWindow.show();
+    // Start minimised to tray (off by default): first window only, tray icon opens it.
+    if (!(store.get('startMinimised', false) && !global.__wickedRpShownOnce)) mainWindow.show();
+    global.__wickedRpShownOnce = true;
   });
 
   mainWindow.on('close', (e) => { if (!isQuitting && store.get('minimizeToTray', true)) { e.preventDefault(); mainWindow.hide(); } });
@@ -1464,6 +1467,7 @@ function createTray() {
 app.whenReady().then(async () => {
   startMediaServer();
   createMainWindow();
+  setupAutoUpdate();
   createTray();
 
   const savedAppId = store.get('discordAppId', DEFAULT_DISCORD_APP_ID);
@@ -1617,6 +1621,84 @@ function savePresets(presets) {
 }
 
 // ---------------------------------------------------------------- IPC handlers
+
+// ---------------------------------------------------------------- auto-update
+// Klipz-style: check on open (default ON, toggle in Settings) + every 6h,
+// banner + Settings button, download/install CLICK-ONLY. Feed = GitHub
+// Releases (Tone730/Wicked-RP) via electron-updater; latest.yml + sha512
+// beside the NSIS installer. Unsigned build: verifyUpdateCodeSignature is
+// off in package.json — sha512 over HTTPS proves the file matches the
+// release, not the publisher. No release yet = honest 'no-release' state.
+let updateState = { phase: 'idle', currentVersion: APP_VERSION, version: null, percent: 0, error: null };
+let autoUpdater = null;
+function publishUpdate() {
+  updateState.text = updatesLib.statusText(updateState);
+  updateState.notify = updatesLib.shouldNotify(updateState.version, store.get('dismissedUpdateVersion', null));
+  broadcast('update-status', { ...updateState });
+  return { ...updateState };
+}
+function setUpdate(patch) { updateState = { ...updateState, ...patch }; return publishUpdate(); }
+function setupAutoUpdate() {
+  if (!app.isPackaged) { setUpdate({ phase: 'dev' }); return; }
+  try { autoUpdater = require('electron-updater').autoUpdater; }
+  catch (e) { setUpdate({ phase: 'error', error: 'updater missing from build' }); return; }
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.logger = log;
+  autoUpdater.on('checking-for-update', () => setUpdate({ phase: 'checking', error: null }));
+  autoUpdater.on('update-available', (info) => setUpdate({ phase: 'available', version: info.version, percent: 0 }));
+  autoUpdater.on('update-not-available', () => setUpdate({ phase: 'up-to-date', version: null }));
+  autoUpdater.on('download-progress', (p) => setUpdate({ phase: 'downloading', percent: p.percent || 0 }));
+  autoUpdater.on('update-downloaded', (info) => setUpdate({ phase: 'ready', version: info.version, percent: 100 }));
+  autoUpdater.on('error', (err) => {
+    const kind = updatesLib.classifyUpdateError(err && err.message);
+    setUpdate({ phase: kind, error: kind === 'error' ? String(err && err.message || err).slice(0, 200) : null });
+  });
+  if (store.get('updateCheckOnOpen', true) !== false) {
+    setTimeout(() => { checkForUpdates().catch(() => {}); }, 4000);
+    setInterval(() => { if (store.get('updateCheckOnOpen', true) !== false) checkForUpdates().catch(() => {}); }, 6 * 60 * 60 * 1000);
+  }
+}
+async function checkForUpdates() {
+  if (!app.isPackaged || !autoUpdater) return setUpdate({ phase: app.isPackaged ? 'error' : 'dev', error: app.isPackaged ? 'updater unavailable' : null });
+  try { await autoUpdater.checkForUpdates(); } catch (e) { /* error event sets state */ }
+  return publishUpdate();
+}
+async function downloadUpdate() {
+  if (!autoUpdater) return publishUpdate();
+  // Always jump straight to the latest: re-check before downloading.
+  const before = updateState.version;
+  await checkForUpdates();
+  if (updateState.phase !== 'available') return publishUpdate();
+  if (before && updatesLib.isNewer(updateState.version, before)) log.info(`Newer update v${updateState.version} found — fetching latest instead of v${before}`);
+  try { await autoUpdater.downloadUpdate(); } catch (e) { /* error event */ }
+  return publishUpdate();
+}
+async function installUpdate() {
+  if (!autoUpdater || updateState.phase !== 'ready') return publishUpdate();
+  // Re-check before installing; a newer release wins over the downloaded one.
+  const downloaded = updateState.version;
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    const latest = r && r.updateInfo && r.updateInfo.version;
+    if (latest && updatesLib.isNewer(latest, downloaded)) {
+      setUpdate({ phase: 'available', version: latest, percent: 0 });
+      return downloadUpdate();
+    }
+  } catch (e) { log.info('Pre-install re-check failed; installing downloaded update as-is'); }
+  isQuitting = true;
+  try { clearActivity(); disconnectDiscord(); } catch (e) { /* ignore */ }
+  autoUpdater.quitAndInstall(false, true);
+  return publishUpdate();
+}
+ipcMain.handle('update-get', async () => publishUpdate());
+ipcMain.handle('update-check', async () => checkForUpdates());
+ipcMain.handle('update-download', async () => downloadUpdate());
+ipcMain.handle('update-install', async () => installUpdate());
+ipcMain.handle('update-dismiss', async () => { if (updateState.version) store.set('dismissedUpdateVersion', updateState.version); return publishUpdate(); });
+
 ipcMain.handle('get-stored-settings', async () => {
   return {
     discordAppId: store.get('discordAppId', DEFAULT_DISCORD_APP_ID),
@@ -1629,7 +1711,7 @@ ipcMain.handle('get-stored-settings', async () => {
     language: store.get('language', 'en'),
     accentColor: store.get('accentColor', null),
     mediaList: getMediaList(),
-    appVersion: APP_VERSION, applyAllAccounts: store.get('applyAllAccounts',false)===true, selectedDiscordType: store.get('selectedDiscordType','discord'), selectedDiscordTypes: getSelectedIds(), accountProfiles: store.get('accountProfiles',{}), firstRunCompleted: store.get('firstRunCompleted',false),
+    appVersion: APP_VERSION, updateCheckOnOpen: store.get('updateCheckOnOpen', true) !== false, startMinimised: !!store.get('startMinimised', false), applyAllAccounts: store.get('applyAllAccounts',false)===true, selectedDiscordType: store.get('selectedDiscordType','discord'), selectedDiscordTypes: getSelectedIds(), accountProfiles: store.get('accountProfiles',{}), firstRunCompleted: store.get('firstRunCompleted',false),
   };
 });
 
@@ -1639,7 +1721,7 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
   if (settings.profiles !== undefined) store.set('profiles', core.dedupeProfiles(settings.profiles));
   if (settings.activeProfile !== undefined) store.set('activeProfile', settings.activeProfile ? String(settings.activeProfile).slice(0,80) : null);
   if (settings.startOnBoot !== undefined) { store.set('startOnBoot', !!settings.startOnBoot); app.setLoginItemSettings({ openAtLogin: !!settings.startOnBoot }); }
-  for (const k of ['minimizeToTray','autoApply','firstRunCompleted','applyAllAccounts']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
+  for (const k of ['minimizeToTray','autoApply','firstRunCompleted','applyAllAccounts','updateCheckOnOpen','startMinimised']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
   if (settings.theme !== undefined) store.set('theme', String(settings.theme).slice(0,40));
   if (settings.language !== undefined && ['en','es','fr','de'].includes(settings.language)) store.set('language', settings.language);
   if (settings.accentColor !== undefined) store.set('accentColor', /^#[0-9a-f]{6}$/i.test(settings.accentColor||'')?settings.accentColor:null);
