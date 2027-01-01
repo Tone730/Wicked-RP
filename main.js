@@ -20,6 +20,7 @@ const core = require('./lib/core');
 const features = require('./lib/features');
 const accounts = require('./lib/accounts');
 const { DiscordIpcClient, pickPipe, PipeAllocator } = require('./lib/discord-ipc');
+const { presenceHealth } = require('./lib/health');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -537,8 +538,10 @@ async function setActivity(activity, discordType = null, opts = {}) {
   currentActivity = activity;
   recordPresenceStart(activity);
   const selected = store.get('selectedDiscordType', 'discord');
+  // Presence only ever goes to the selected account (or all, if that
+  // explicit toggle is on) — never silently to a different account.
   const typesToUpdate = discordType ? [discordType]
-    : (activeDiscordTypes.includes(selected) ? [selected] : activeDiscordTypes.slice(0, 1));
+    : accounts.applyTargets(getConnectedInstances(), selected, store.get('applyAllAccounts', false) === true);
   const applied = [];
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
@@ -1471,7 +1474,7 @@ ipcMain.handle('get-stored-settings', async () => {
     language: store.get('language', 'en'),
     accentColor: store.get('accentColor', null),
     mediaList: getMediaList(),
-    appVersion: APP_VERSION, selectedDiscordType: store.get('selectedDiscordType','discord'), firstRunCompleted: store.get('firstRunCompleted',false),
+    appVersion: APP_VERSION, applyAllAccounts: store.get('applyAllAccounts',false)===true, selectedDiscordType: store.get('selectedDiscordType','discord'), firstRunCompleted: store.get('firstRunCompleted',false),
   };
 });
 
@@ -1481,7 +1484,7 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
   if (settings.profiles !== undefined) store.set('profiles', core.dedupeProfiles(settings.profiles));
   if (settings.activeProfile !== undefined) store.set('activeProfile', settings.activeProfile ? String(settings.activeProfile).slice(0,80) : null);
   if (settings.startOnBoot !== undefined) { store.set('startOnBoot', !!settings.startOnBoot); app.setLoginItemSettings({ openAtLogin: !!settings.startOnBoot }); }
-  for (const k of ['minimizeToTray','autoApply','firstRunCompleted']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
+  for (const k of ['minimizeToTray','autoApply','firstRunCompleted','applyAllAccounts']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
   if (settings.theme !== undefined) store.set('theme', String(settings.theme).slice(0,40));
   if (settings.language !== undefined && ['en','es','fr','de'].includes(settings.language)) store.set('language', settings.language);
   if (settings.accentColor !== undefined) store.set('accentColor', /^#[0-9a-f]{6}$/i.test(settings.accentColor||'')?settings.accentColor:null);
@@ -1535,6 +1538,14 @@ ipcMain.handle('get-discord-instances', async (event) => {
   return getDiscordInstances();
 });
 
+ipcMain.handle('presence-health', async () => presenceHealth({ instances: getConnectedInstances(),
+  selectedId: store.get('selectedDiscordType','discord'), activity: currentActivity,
+  appId: store.get('discordAppId', DEFAULT_DISCORD_APP_ID), applyAll: store.get('applyAllAccounts', false) === true }));
+ipcMain.handle('assign-account-profile', async (event, { discordType, profileId } = {}) => {
+  const conn = getConnectedInstances().find(c=>c.id===discordType); if(!conn) return {success:false,error:'That account is not connected.'};
+  store.set('accountProfiles', accounts.assignProfile(store.get('accountProfiles',{}), conn, profileId||null));
+  return { success:true, account: conn.label };
+});
 ipcMain.handle('get-connected-instances', async (event) => {
   return getConnectedInstances();
 });
@@ -1549,11 +1560,14 @@ ipcMain.handle('switch-discord-account', async (event, discordType) => {
   if (!result.ok) return result;
   const prevType=store.get('selectedDiscordType','discord');
   store.set('selectedDiscordType', result.selectedId);
-  if (prevType!==result.selectedId && rpcClients[prevType]?.connected) rpcClients[prevType].client.clearActivity().catch(()=>{});
+  if (prevType!==result.selectedId && rpcClients[prevType]?.connected && store.get('applyAllAccounts',false)!==true) rpcClients[prevType].client.clearActivity().catch(()=>{});
   if (result.needsConnect) { delete loginFailures[result.selectedId]; connectDiscord(result.selectedId, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
     for(let i=0;i<40 && !rpcClients[result.selectedId]?.connected;i++) await new Promise(r=>setTimeout(r,200)); }
   const conn=getConnectedInstances().find(c=>c.id===result.selectedId);
-  if (conn?.connected && currentActivity) setActivity(currentActivity, result.selectedId);
+  if (conn?.connected) { const pid=accounts.profileForAccount(store.get('accountProfiles',{}), conn);
+    const prof=pid && store.get('profiles',[]).find(p=>p.id===pid);
+    if (prof) setActivity(prof.activity, result.selectedId).catch(()=>{});
+    else if (currentActivity) setActivity(currentActivity, result.selectedId).catch(()=>{}); }
   const out={...result,ok:!!conn?.connected,target:conn||result.target,message:conn?.connected?`Switched to ${conn.label}`:`Could not connect ${result.target.name} — is it open and logged in?`,error:conn?.connected?undefined:'Connection timed out',instances:getConnectedInstances()};
   broadcast('rpc-status', { connected: rpcConnected, discordType: result.selectedId, user: conn?.user||null, instances: getConnectedInstances() });
   return out;
