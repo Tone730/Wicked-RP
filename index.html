@@ -621,6 +621,17 @@
               <div class="form-field full">
                 <label style="display:block;margin-bottom:10px"><input type="checkbox" id="auto-media-share-toggle"> Add YouTube share buttons to my profile (off by default)</label>
                 <p class="field-hint" style="margin-bottom:10px">Discord can't play audio inside a profile. These pills let anyone click through and play the detected song on YouTube / YouTube Music. For real in-Discord play, connect Spotify in Discord Settings → Connections.</p>
+                <label class="field-label" style="margin-top:10px">Which apps can show on my profile?</label>
+                <select id="auto-media-app-mode" style="width:100%">
+                  <option value="all">All apps (default)</option>
+                  <option value="allow">Only these apps (allow list)</option>
+                  <option value="block">All except these apps (block list)</option>
+                </select>
+                <input type="text" id="auto-media-app-list" placeholder="Spotify, Chrome, VLC — one per line or comma" style="width:100%;margin-top:8px">
+                <p class="field-hint">Per-app privacy: e.g. allow only Spotify so browser videos never show, or block Chrome. Empty allow list shows nothing.</p>
+                <label style="display:block;margin:10px 0"><input type="checkbox" id="auto-media-paused-toggle"> Keep presence when paused — shows ⏸ Paused (off by default)</label>
+                <label style="display:block;margin-bottom:10px"><input type="checkbox" id="auto-media-lyrics-toggle"> Synced lyrics line 🎤 via LRCLIB, free/no key (off by default)</label>
+                <p class="field-hint" style="margin-bottom:10px">Lyrics replace the artist line and follow the song position. Only the song title/artist are sent to LRCLIB to find the lyrics.</p>
                 <button class="btn btn-outline" id="btn-test-media">Test Now-Playing Detection</button>
                 <p class="field-hint" id="media-test-result" style="margin-top:8px;"></p>
               </div>
@@ -1055,7 +1066,11 @@
             <p class="field-hint">Drop JSON manifests in the plugins folder: {id,name,version,templates:[{name,activity}]}. No arbitrary code runs.</p></div>
           <div class="settings-section"><h3 class="section-title">🖼️ Asset Manager Guidance</h3>
             <p class="field-hint">Still images: Developer Portal → your app → Rich Presence → Art Assets (1024×1024, PNG/JPEG/WebP, key lowercased, up to 300). Animated: external https GIF/WebP URL. Avatar decorations/profile effects are Nitro account features — RPC can't set them.</p>
-            <button class="btn btn-outline" data-open-url="https://discord.com/developers/applications">Open Developer Portal</button></div>
+            <label class="field-label" style="margin-top:10px">🖼️ Asset browser + App ID checker</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-asset-appid" placeholder="Application ID (blank = your current app)" style="flex:1"><button class="btn btn-outline" id="btn-browse-assets">Browse Assets</button></div>
+            <p class="field-hint" id="enh-asset-result">Lists your app's uploaded art assets from Discord's public endpoint — no token needed. Click an asset to use it as the large image; Shift-click for small.</p>
+            <div id="enh-asset-grid" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+            <button class="btn btn-outline" data-open-url="https://discord.com/developers/applications" style="margin-top:8px">Open Developer Portal</button></div>
         </div>
       </section>
       <!-- ===== SETTINGS VIEW ===== -->

@@ -30,3 +30,11 @@ Discord Settings → Connections → connect Spotify and enable
 "Display Spotify as your status". That native integration is the only
 presence with play controls inside Discord — it is an account feature,
 not something Rich Presence apps can set.
+
+## Per-app lists, paused, lyrics (v3.7)
+
+Automations → Now-Playing: choose All apps / Only these apps (allow) /
+All except these (block) and list app names (Spotify, Chrome, VLC…).
+Paused presence and the synced lyrics line (LRCLIB, free, no key) are
+opt-in toggles, off by default. Exact song position drives the Discord
+progress timer.

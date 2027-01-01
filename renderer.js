@@ -778,6 +778,10 @@ const els = {
   autoIdleState: document.getElementById('auto-idle-state'),
   autoMediaTemplate: document.getElementById('auto-media-template'),
   autoMediaShareToggle: document.getElementById('auto-media-share-toggle'),
+  autoMediaAppMode: document.getElementById('auto-media-app-mode'),
+  autoMediaAppList: document.getElementById('auto-media-app-list'),
+  autoMediaPausedToggle: document.getElementById('auto-media-paused-toggle'),
+  autoMediaLyricsToggle: document.getElementById('auto-media-lyrics-toggle'),
   autoSchedulerToggle: document.getElementById('auto-scheduler-toggle'),
   autoSchedulerMin: document.getElementById('auto-scheduler-min'),
   autoWeatherToggle: document.getElementById('auto-weather-toggle'),
@@ -2159,6 +2163,10 @@ async function loadAutomations() {
     els.autoIdleState.value = (auto.idleActivity && auto.idleActivity.state) || 'Idle — AFK';
     els.autoMediaTemplate.value = auto.mediaTemplate || '🎵 {title}';
     if (els.autoMediaShareToggle) els.autoMediaShareToggle.checked = !!auto.mediaShareButton;
+    if (els.autoMediaAppMode) els.autoMediaAppMode.value = auto.mediaAppMode || 'all';
+    if (els.autoMediaAppList) els.autoMediaAppList.value = auto.mediaAppList || '';
+    if (els.autoMediaPausedToggle) els.autoMediaPausedToggle.checked = !!auto.mediaShowPaused;
+    if (els.autoMediaLyricsToggle) els.autoMediaLyricsToggle.checked = !!auto.mediaLyrics;
     if (els.autoSchedulerToggle) els.autoSchedulerToggle.checked = !!auto.schedulerEnabled;
     if (els.autoSchedulerMin) els.autoSchedulerMin.value = auto.schedulerIntervalMin || 30;
     if (els.autoWeatherToggle) els.autoWeatherToggle.checked = !!auto.weatherEnabled;
@@ -2230,6 +2238,10 @@ async function saveAutomationsNow() {
     },
     mediaTemplate: els.autoMediaTemplate.value.trim() || '🎵 {title}',
     mediaShareButton: els.autoMediaShareToggle ? els.autoMediaShareToggle.checked : false,
+    mediaAppMode: els.autoMediaAppMode ? els.autoMediaAppMode.value : 'all',
+    mediaAppList: els.autoMediaAppList ? els.autoMediaAppList.value.trim() : '',
+    mediaShowPaused: els.autoMediaPausedToggle ? els.autoMediaPausedToggle.checked : false,
+    mediaLyrics: els.autoMediaLyricsToggle ? els.autoMediaLyricsToggle.checked : false,
     schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
     schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
     scheduleEnabled: els.autoSchedTimeToggle ? els.autoSchedTimeToggle.checked : false,
@@ -2298,7 +2310,7 @@ function initAutomations() {
         const track = await wickedRP.getNowPlaying();
         const result = document.getElementById('media-test-result');
         if (track) {
-          result.textContent = `♪ Now playing: ${track.title} — ${track.artist}${track.album ? ' (' + track.album + ')' : ''}`;
+          result.textContent = `♪ ${track.playbackStatus === 5 ? 'Paused' : 'Now playing'}: ${track.title} — ${track.artist}${track.album ? ' (' + track.album + ')' : ''}${track.app ? ' · via ' + track.app : ''}`;
           result.style.color = 'var(--success)';
         } else {
           result.textContent = 'Nothing playing right now (or your Windows version does not support detection).';
@@ -2807,6 +2819,18 @@ async function initEnhance(){
    catch(e){showToast('Copy failed: '+e.message,'error');}});
   $('btn-lint')?.addEventListener('click',async()=>{const r=await wickedRP.lintPresence(readForm());
     $('enh-lint-result').textContent=`Score ${r.score}/100 (${r.grade})`+(r.issues.length?' — '+r.issues.join(' '):' — perfect card.');});
+  $('btn-browse-assets')?.addEventListener('click',async()=>{
+    const out=$('enh-asset-result'),grid=$('enh-asset-grid');
+    out.textContent='Asking Discord…';grid.innerHTML='';
+    const r=await wickedRP.browseAssets($('enh-asset-appid').value.trim());
+    out.textContent=r.message||r.error||'Done.';
+    (r.assets||[]).forEach(a=>{const b=document.createElement('button');b.type='button';b.className='btn btn-outline';
+      b.title=a.name+' — click: large image, Shift-click: small image';
+      b.innerHTML=`<img src="${escapeHtml(a.url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px;display:block;margin:0 auto 4px">${escapeHtml(a.name.slice(0,24))}`;
+      b.addEventListener('click',e=>{const field=e.shiftKey?els.fieldSmallImage:els.fieldLargeImage;
+        field.value=a.name;updatePreview(readForm(),rpcConnected);showView('presence');
+        showToast(`Asset "${a.name}" set as ${e.shiftKey?'small':'large'} image — Apply Presence.`,'success');});
+      grid.appendChild(b);});});
   const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};
   refreshClips();
   const animatedOk=u=>/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(u);
