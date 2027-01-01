@@ -2780,6 +2780,19 @@ async function initEnhance(){
   const bg=$('enh-buttons');if(bg){bg.innerHTML='';(enhanceData.buttons||[]).forEach(pr=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=pr.label;
     b.addEventListener('click',()=>{if(!els.fieldBtn1Label.value){els.fieldBtn1Label.value=pr.label;els.fieldBtn1Url.value=pr.url;}else{els.fieldBtn2Label.value=pr.label;els.fieldBtn2Url.value=pr.url;}updatePreview(readForm(),rpcConnected);showToast('Button preset added.','success');});bg.appendChild(b);});}
   const th=$('enh-themes');if(th){th.innerHTML='';(enhanceData.themes||[]).forEach(t=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=t.name;b.addEventListener('click',()=>{applyTheme(t.id);saveSettings({theme:t.id});});th.appendChild(b);});}
+  const qbox=$('enh-quick');if(qbox){qbox.innerHTML='';const items=[...(enhanceData.more?.quick||[]),enhanceData.more?.seasonal].filter(Boolean);
+    items.forEach(q=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=q.name;
+      b.addEventListener('click',()=>{writeForm(q.activity);updatePreview(readForm(),rpcConnected);showView('presence');showToast(q.name+' loaded — review and Apply.','info');});qbox.appendChild(b);});}
+  const moreApply=async(action,opts,label)=>{const r=await wickedRP.moreTool(action,opts);
+    if(r.success){writeForm(r.activity);updatePreview(readForm(),rpcConnected);showView('presence');showToast(label+' loaded — edit links/text, then Apply.','success');}
+    else showToast(r.error||'Failed','error');};
+  $('btn-more-countdown')?.addEventListener('click',()=>moreApply('countdown',{title:'Big drop',at:Date.now()+86400000},'Countdown'));
+  $('btn-more-goal')?.addEventListener('click',()=>moreApply('goal',{label:'Members',current:750,goal:1000},'Goal'));
+  $('btn-more-promo')?.addEventListener('click',()=>moreApply('promo',{server:'WickzLeakz'},'Server promo'));
+  $('btn-more-shop')?.addEventListener('click',()=>moreApply('shop',{product:'New drop'},'Shop drop'));
+  $('btn-more-music')?.addEventListener('click',()=>moreApply('music',{url:$('enh-music-url').value.trim()},'Music presence'));
+  $('btn-lint')?.addEventListener('click',async()=>{const r=await wickedRP.lintPresence(readForm());
+    $('enh-lint-result').textContent=`Score ${r.score}/100 (${r.grade})`+(r.issues.length?' — '+r.issues.join(' '):' — perfect card.');});
   const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};
   refreshClips();
   const animatedOk=u=>/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(u);
