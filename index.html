@@ -1102,7 +1102,17 @@
               <label>Volume <input type="range" id="enh-sound-volume" min="0" max="100" value="80"></label>
               <button class="btn btn-outline" id="btn-sound-stop">⏹ Stop all</button>
             </div>
-            <div id="enh-sound-grid" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>
+            <div id="enh-sound-grid" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
+            <label class="field-label" style="margin-top:12px">🎧 Play sounds into Discord (virtual cable)</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <select id="enh-sound-output" style="flex:1;min-width:220px"><option value="">Default output (this PC only)</option></select>
+              <button class="btn btn-outline" id="btn-sound-refresh">↻ Refresh devices</button>
+            </div>
+            <p class="field-hint" id="enh-sound-route">Pick a virtual cable output (VB-Cable / Voicemeeter) and sounds route there — Discord hears them as your mic. No injection, no local server.</p>
+            <details><summary>🎙️ Mic + soundboard together (Voicemeeter passthrough guide)</summary>
+              <ol class="field-hint" id="enh-mic-guide" style="padding-left:18px"></ol>
+              <ol class="field-hint" id="enh-sound-guide" style="padding-left:18px"></ol>
+            </details></div>
           <div class="settings-section"><h3 class="section-title">🚀 More Tools</h3>
             <p class="field-hint">Quick statuses, seasonal preset, presence score, countdown/goal/promo/shop/stream/music builders. Clicking loads the presence form — review, then Apply.</p>
             <div id="enh-quick" style="display:flex;gap:8px;flex-wrap:wrap"></div>
@@ -1117,7 +1127,55 @@
             <div style="display:flex;gap:8px"><input type="text" id="enh-music-url" placeholder="https://music.youtube.com/watch?v=... or youtu.be/..." style="flex:1"><button class="btn btn-outline" id="btn-more-music">Build</button><button class="btn btn-outline" id="btn-copy-music-share">Copy Share Text</button></div>
             <div style="display:flex;gap:8px;margin-top:8px"><input type="text" id="enh-music-title" placeholder="Song title (auto-filled from YouTube)" style="flex:2"><input type="text" id="enh-music-artist" placeholder="Artist / channel" style="flex:1"><input type="number" id="enh-music-duration" placeholder="Length (sec)" min="0" style="width:110px"></div>
             <p class="field-hint">Listening presence + thumbnail cover art + progress timer + ▶ Play on YouTube and 🎵 YouTube Music pill buttons. Discord profiles can't play audio directly — one click opens the song playing on YouTube. Playlists, Shorts, live links, and timestamps (t=1m30s) all work.</p>
-            <p class="field-hint" id="enh-lint-result"></p></div>
+            <p class="field-hint" id="enh-lint-result"></p>
+            <label class="field-label" style="margin-top:12px">💻 Coding presence (editor window title)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-code-title" placeholder="main.js - Wicked-RP - Visual Studio Code" style="flex:1"><button class="btn btn-outline" id="btn-more-coding">Build</button></div>
+            <label style="display:inline-block;margin-top:6px"><input type="checkbox" id="enh-code-hide-file"> Hide filename</label>
+            <label style="display:inline-block;margin:6px 0 0 14px"><input type="checkbox" id="enh-code-hide-ws"> Hide workspace</label>
+            <label class="field-label" style="margin-top:12px">🎬 Movie / TV watching presence</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="enh-watch-title" placeholder="Show / movie title" style="flex:2;min-width:160px">
+              <select id="enh-watch-kind"><option value="tv">📺 TV show</option><option value="movie">🎬 Movie</option></select>
+              <input type="number" id="enh-watch-season" placeholder="Season" min="0" style="width:90px">
+              <input type="number" id="enh-watch-episode" placeholder="Episode" min="0" style="width:90px">
+              <input type="number" id="enh-watch-progress" placeholder="% watched" min="0" max="100" style="width:110px">
+              <button class="btn btn-outline" id="btn-more-watch">Build</button></div>
+            <label style="display:inline-block;margin-top:6px"><input type="checkbox" id="enh-watch-minimal"> Minimal mode (hide episode/progress)</label>
+            <label class="field-label" style="margin-top:12px">🎧 Last.fm listening card</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="enh-lastfm-user" placeholder="Last.fm username" style="flex:1;min-width:130px">
+              <input type="text" id="enh-lastfm-artist" placeholder="Artist" style="flex:1;min-width:130px">
+              <input type="text" id="enh-lastfm-title" placeholder="Song" style="flex:1;min-width:130px">
+              <button class="btn btn-outline" id="btn-more-lastfm">Build</button></div>
+            <label class="field-label" style="margin-top:12px">🙂 App activity + energy (private windows auto-masked)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="enh-act-app" placeholder="App (Chrome, VS Code…)" style="flex:1;min-width:130px">
+              <input type="text" id="enh-act-title" placeholder="Window title" style="flex:2;min-width:160px">
+              <input type="number" id="enh-act-idle" placeholder="Idle min" min="0" style="width:90px">
+              <label style="align-self:center"><input type="checkbox" id="enh-act-witty"> Witty line</label>
+              <button class="btn btn-outline" id="btn-more-activity">Build</button></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button class="btn btn-outline" id="btn-stats-csv">📊 Copy Presence Stats (CSV)</button>
+              <button class="btn btn-outline" id="btn-stats-json">📊 Copy Stats (JSON)</button>
+            </div></div>
+          <div class="settings-section"><h3 class="section-title">🎭 Profile Customization Studio</h3>
+            <p class="field-hint">Gradients, accent, avatar frame, name styles, bio templates — applied live to the 3D preview card. Copy the profile pack / bio / styled name into Discord itself (RPC can't change your real banner/bio).</p>
+            <div id="enh-profile-gradients" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+              <label>Accent <input type="color" id="enh-profile-accent" value="#f43f5e"></label>
+              <select id="enh-profile-frame"></select>
+              <select id="enh-profile-namestyle"></select>
+              <input type="text" id="enh-profile-name" placeholder="Display name" maxlength="32" style="flex:1;min-width:140px">
+            </div>
+            <div id="enh-profile-bios" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
+            <textarea id="enh-profile-bio" rows="3" maxlength="190" style="width:100%;margin-top:8px" placeholder="Bio (190 chars) — copy into Discord About Me"></textarea>
+            <div id="enh-profile-statuses" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <label>🎆 VFX <select id="enh-vfx-mode"></select></label>
+              <label>Intensity <input type="range" id="enh-vfx-intensity" min="25" max="300" value="100" style="width:110px"></label>
+              <button class="btn btn-outline" id="btn-profile-apply">✨ Apply to Preview</button>
+              <button class="btn btn-outline" id="btn-profile-copy-pack">📦 Copy Profile Pack</button>
+              <button class="btn btn-outline" id="btn-profile-copy-bio">📋 Copy Bio</button>
+              <button class="btn btn-outline" id="btn-profile-copy-name">📋 Copy Styled Name</button>
+            </div>
+            <p class="field-hint" id="enh-profile-result"></p></div>
           <div class="settings-section"><h3 class="section-title">🧩 Plugins (declarative)</h3><p class="field-hint" id="enh-plugins-dir"></p><div id="enh-plugins"></div>
             <p class="field-hint">Drop JSON manifests in the plugins folder: {id,name,version,templates:[{name,activity}]}. No arbitrary code runs.</p></div>
           <div class="settings-section"><h3 class="section-title">🖼️ Asset Manager Guidance</h3>
