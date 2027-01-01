@@ -21,6 +21,7 @@ const features = require('./lib/features');
 const accounts = require('./lib/accounts');
 const { DiscordIpcClient, pickPipe, PipeAllocator } = require('./lib/discord-ipc');
 const { presenceHealth } = require('./lib/health');
+const mediaPresence = require('./lib/media-presence');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -487,8 +488,8 @@ async function connectDiscordAttempt(discordType, appId, inst, triedPipes) {
     delete loginFailures[discordType];
     if (!activeDiscordTypes.includes(discordType)) activeDiscordTypes.push(discordType);
     log.info(`Discord RPC ready for ${discordType} on pipe ${pipeNum}${user ? ` as ${user.displayName} (@${user.username})` : ''}`);
-    broadcast('rpc-status', { connected: true, discordType, appId, user, instances: getConnectedInstances() });
-    if (currentActivity && store.get('selectedDiscordType', 'discord') === discordType) {
+    broadcast('rpc-status', { connected: true, discordType, appId, user, instances: getConnectedInstances(), sync: getAccountSync() });
+    if (currentActivity && accounts.applyTargets(getConnectedInstances(), getSelectedIds(), store.get('applyAllAccounts', false) === true).includes(discordType)) {
       setActivity(currentActivity, discordType).catch(() => {});
     }
   });
@@ -533,15 +534,35 @@ function getConnectedInstances() {
   return accounts.registry(list);
 }
 
+function getSelectedIds() {
+  return accounts.normalizeSelectedIds(store.get('selectedDiscordTypes', null), store.get('selectedDiscordType', 'discord'));
+}
+function saveSelection(ids, primaryId) {
+  const primary = accounts.isClientId(primaryId) ? primaryId : store.get('selectedDiscordType', 'discord');
+  let selected = accounts.normalizeSelectedIds(ids, primary);
+  if (!selected.includes(primary)) selected = [primary, ...selected];
+  store.set('selectedDiscordTypes', selected);
+  store.set('selectedDiscordType', primary);
+  return { selectedIds: selected, primaryId: primary };
+}
+async function getAccountSync() {
+  const running = await getDiscordInstances().catch(() => []);
+  return accounts.accountSync(running, getConnectedInstances(), getSelectedIds(),
+    store.get('selectedDiscordType', 'discord'), store.get('applyAllAccounts', false) === true);
+}
+function broadcastSync(sync) {
+  broadcast('discord-instances', { running: sync.accounts.filter(a => a.running).map(a => a.id),
+    connected: getConnectedInstances(), sync });
+}
+
 async function setActivity(activity, discordType = null, opts = {}) {
   activity = core.sanitizeActivity(activity);
   currentActivity = activity;
   recordPresenceStart(activity);
-  const selected = store.get('selectedDiscordType', 'discord');
-  // Presence only ever goes to the selected account (or all, if that
+  // Presence only ever goes to selected accounts (or all, if that
   // explicit toggle is on) — never silently to a different account.
   const typesToUpdate = discordType ? [discordType]
-    : accounts.applyTargets(getConnectedInstances(), selected, store.get('applyAllAccounts', false) === true);
+    : accounts.applyTargets(getConnectedInstances(), getSelectedIds(), store.get('applyAllAccounts', false) === true);
   const applied = [];
   for (const type of typesToUpdate) {
     const clientData = rpcClients[type];
@@ -1215,11 +1236,13 @@ async function automationTick() {
 
     // ---- ANIMATED GIF ROTATION (external URLs) -------------------------
     if (enhancements.enabled && enhancements.animatedRotationEnabled && automationState.mode==='manual') {
-      const urls=String(enhancements.animatedUrls||'').split('\n').map(x=>x.trim()).filter(features.isAnimatedUrl);
+      const urls=mediaPresence.parsePlaylist(enhancements.animatedUrls||'');
       const interval=Math.max(1,Number(enhancements.animatedRotationMin)||5)*60000;
-      if(urls.length && Date.now()-animatedState.last>=interval){const pick=features.nextRotation(urls,animatedState.index);animatedState.index=pick.next;animatedState.last=Date.now();
+      if(urls.length && Date.now()-animatedState.last>=interval){const pick=mediaPresence.nextInPlaylist(urls,animatedState.index,enhancements.animatedShuffle===true);animatedState.index=pick.next;animatedState.last=Date.now();
         const base=currentActivity&&currentActivity.details?currentActivity:{details:'Wicked RP',state:'Animated presence ✨',type:0};
-        setActivity({...base,largeImageKey:pick.value,largeImageText:'Animated GIF'});broadcast('automation-status',{mode:'animated',url:pick.value});}
+        const slot=enhancements.animatedSlot==='small'?'small':enhancements.animatedSlot==='both'?'both':'large';
+        const applied=mediaPresence.applyMedia(base,pick.value,slot);
+        setActivity(applied.activity);broadcast('automation-status',{mode:'animated',url:pick.value,slot});}
     }
     // ---- AMBIENT (weather / system stats) -----------------------------
     const ambientWanted = (a.weatherEnabled || a.statsEnabled || a.batteryEnabled) && automationState.mode === 'manual';
@@ -1342,7 +1365,8 @@ app.whenReady().then(async () => {
       const instances = await getDiscordInstances();
       const runningIds = instances.map((i) => i.id);
       // Tell the renderer which Discords are open
-      broadcast('discord-instances', { running: runningIds, connected: getConnectedInstances() });
+      broadcast('discord-instances', { running: runningIds, connected: getConnectedInstances(),
+        sync: accounts.accountSync(instances, getConnectedInstances(), getSelectedIds(), store.get('selectedDiscordType', 'discord'), store.get('applyAllAccounts', false) === true) });
 
       // If a Discord is open but we're not connected, connect automatically
       // (skip types that recently failed login — 60s backoff, no spam)
@@ -1474,7 +1498,7 @@ ipcMain.handle('get-stored-settings', async () => {
     language: store.get('language', 'en'),
     accentColor: store.get('accentColor', null),
     mediaList: getMediaList(),
-    appVersion: APP_VERSION, applyAllAccounts: store.get('applyAllAccounts',false)===true, selectedDiscordType: store.get('selectedDiscordType','discord'), firstRunCompleted: store.get('firstRunCompleted',false),
+    appVersion: APP_VERSION, applyAllAccounts: store.get('applyAllAccounts',false)===true, selectedDiscordType: store.get('selectedDiscordType','discord'), selectedDiscordTypes: getSelectedIds(), accountProfiles: store.get('accountProfiles',{}), firstRunCompleted: store.get('firstRunCompleted',false),
   };
 });
 
@@ -1539,7 +1563,7 @@ ipcMain.handle('get-discord-instances', async (event) => {
 });
 
 ipcMain.handle('presence-health', async () => presenceHealth({ instances: getConnectedInstances(),
-  selectedId: store.get('selectedDiscordType','discord'), activity: currentActivity,
+  selectedId: store.get('selectedDiscordType','discord'), selectedIds: getSelectedIds(), activity: currentActivity,
   appId: store.get('discordAppId', DEFAULT_DISCORD_APP_ID), applyAll: store.get('applyAllAccounts', false) === true }));
 ipcMain.handle('assign-account-profile', async (event, { discordType, profileId } = {}) => {
   const conn = getConnectedInstances().find(c=>c.id===discordType); if(!conn) return {success:false,error:'That account is not connected.'};
@@ -1559,8 +1583,7 @@ ipcMain.handle('switch-discord-account', async (event, discordType) => {
   const result = accounts.switchTarget(merged, discordType);
   if (!result.ok) return result;
   const prevType=store.get('selectedDiscordType','discord');
-  store.set('selectedDiscordType', result.selectedId);
-  if (prevType!==result.selectedId && rpcClients[prevType]?.connected && store.get('applyAllAccounts',false)!==true) rpcClients[prevType].client.clearActivity().catch(()=>{});
+  saveSelection([...getSelectedIds(), result.selectedId], result.selectedId);
   if (result.needsConnect) { delete loginFailures[result.selectedId]; connectDiscord(result.selectedId, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
     for(let i=0;i<40 && !rpcClients[result.selectedId]?.connected;i++) await new Promise(r=>setTimeout(r,200)); }
   const conn=getConnectedInstances().find(c=>c.id===result.selectedId);
@@ -1568,7 +1591,7 @@ ipcMain.handle('switch-discord-account', async (event, discordType) => {
     const prof=pid && store.get('profiles',[]).find(p=>p.id===pid);
     if (prof) setActivity(prof.activity, result.selectedId).catch(()=>{});
     else if (currentActivity) setActivity(currentActivity, result.selectedId).catch(()=>{}); }
-  const out={...result,ok:!!conn?.connected,target:conn||result.target,message:conn?.connected?`Switched to ${conn.label}`:`Could not connect ${result.target.name} — is it open and logged in?`,error:conn?.connected?undefined:'Connection timed out',instances:getConnectedInstances()};
+  const out={...result,ok:!!conn?.connected,target:conn||result.target,selectedIds:getSelectedIds(),message:conn?.connected?`Switched to ${conn.label}`:`Could not connect ${result.target.name} — is it open and logged in?`,error:conn?.connected?undefined:'Connection timed out',instances:getConnectedInstances(),sync:await getAccountSync()};
   broadcast('rpc-status', { connected: rpcConnected, discordType: result.selectedId, user: conn?.user||null, instances: getConnectedInstances() });
   return out;
 });
@@ -1701,8 +1724,44 @@ ipcMain.handle('copy-image-key', async (event, filename) => {
 });
 
 ipcMain.handle('save-selected-discord-type', async (event, discordType) => {
-  store.set('selectedDiscordType', discordType);
+  if (!accounts.isClientId(discordType)) return { success: false, error: 'Unknown Discord client.' };
+  saveSelection([...getSelectedIds(), discordType], discordType);
+  return { success: true, selectedIds: getSelectedIds() };
+});
+ipcMain.handle('get-account-sync', async () => getAccountSync());
+ipcMain.handle('set-selected-accounts', async (event, opts = {}) => {
+  const before = accounts.applyTargets(getConnectedInstances(), getSelectedIds(), store.get('applyAllAccounts', false) === true);
+  if (opts.applyAll !== undefined) store.set('applyAllAccounts', !!opts.applyAll);
+  const saved = saveSelection(opts.ids, opts.primaryId);
+  const after = accounts.applyTargets(getConnectedInstances(), saved.selectedIds, store.get('applyAllAccounts', false) === true);
+  // Clear presence from accounts the user just deselected; apply to new ones.
+  for (const t of before) if (!after.includes(t) && rpcClients[t]?.connected) rpcClients[t].client.clearActivity().catch(() => {});
+  if (currentActivity) for (const t of after) if (!before.includes(t)) setActivity(currentActivity, t).catch(() => {});
+  const sync = await getAccountSync(); broadcastSync(sync);
+  return { success: true, ...saved, sync };
+});
+ipcMain.handle('resync-accounts', async () => {
+  // Force fresh READY reads so real account names re-sync after switching
+  // accounts inside a Discord client.
+  const running = await getDiscordInstances();
+  for (const inst of running) { disconnectDiscord(inst.id); delete loginFailures[inst.id]; }
+  for (const inst of running) connectDiscord(inst.id, store.get('discordAppId', DEFAULT_DISCORD_APP_ID));
+  for (let i = 0; i < 60 && running.some(r => !rpcClients[r.id]?.connected); i++) await new Promise(r => setTimeout(r, 200));
+  const sync = await getAccountSync(); broadcastSync(sync);
+  return { success: true, sync };
+});
+ipcMain.handle('clear-account-presence', async (event, discordType) => {
+  const cd = rpcClients[discordType];
+  if (!cd?.connected) return { success: false, error: 'That account is not connected.' };
+  await cd.client.clearActivity().catch(() => {});
   return { success: true };
+});
+ipcMain.handle('apply-account-presence', async (event, { discordType, activity } = {}) => {
+  if (!rpcClients[discordType]?.connected) return { success: false, error: 'That account is not connected.' };
+  const v = core.validateActivity(activity || currentActivity);
+  if (!v.valid) return { success: false, error: v.message };
+  const r = await setActivity(v.activity, discordType, { requireConnected: true });
+  return { success: true, applied: r.applied };
 });
 
 ipcMain.handle('open-url', async (event, url) => {

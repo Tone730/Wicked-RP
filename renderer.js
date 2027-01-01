@@ -844,7 +844,9 @@ let gettingStartedStep = 1;
 let gettingStartedTotal = 3;
 let discordInstances = []; // detected Discord installations
 let connectedInstances = []; // currently connected Discord instances
-let selectedDiscordType = 'discord'; // user's preferred Discord type
+let selectedDiscordType = 'discord'; // primary Discord type
+let selectedDiscordTypes = ['discord']; // multi-select: presence targets
+let accountSync = null;
 
 // ---------------------------------------------------------------- translations init
 function initTranslations() {
@@ -885,13 +887,12 @@ wickedRP.onNavigateTo((view) => {
 wickedRP.onDiscordInstances((data) => {
   if (data && data.running) {
     discordInstances = data.running.map((id) => {
-      const names = { discord: 'Discord', discordptb: 'Discord PTB', discordcanary: 'Discord Canary' };
+      const names = { discord: 'Discord', discordptb: 'Discord PTB', discordcanary: 'Discord Canary', discorddevelopment: 'Discord Development' };
       return { id, name: names[id] || id, running: true };
     });
   }
-  if (data && data.connected) {
-    connectedInstances = data.connected;
-  }
+  if (data && data.connected) connectedInstances = data.connected;
+  if (data && data.sync) applyAccountSync(data.sync);
   renderDiscordInstances();
 });
 
@@ -1037,6 +1038,10 @@ function readForm() {
     largeImageText: els.fieldLargeText.value.trim(),
     smallImageKey: els.fieldSmallImage.value.trim() || null,
     smallImageText: els.fieldSmallText.value.trim(),
+    largeUrl: document.getElementById('field-large-url')?.value.trim() || null,
+    smallUrl: document.getElementById('field-small-url')?.value.trim() || null,
+    detailsUrl: document.getElementById('field-details-url')?.value.trim() || null,
+    stateUrl: document.getElementById('field-state-url')?.value.trim() || null,
     buttons,
   };
 
@@ -1091,6 +1096,9 @@ function writeForm(activity={}) {
   els.fieldJoinSecret.value = activity.joinSecret || '';
   els.fieldSpectateSecret.value = activity.spectateSecret || '';
 
+  const setVal=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v||'';};
+  setVal('field-large-url',activity.largeUrl);setVal('field-small-url',activity.smallUrl);
+  setVal('field-details-url',activity.detailsUrl);setVal('field-state-url',activity.stateUrl);
   els.fieldBtn1Label.value=activity.buttons?.[0]?.label||''; els.fieldBtn1Url.value=activity.buttons?.[0]?.url||'';
   els.fieldBtn2Label.value=activity.buttons?.[1]?.label||''; els.fieldBtn2Url.value=activity.buttons?.[1]?.url||'';
 }
@@ -1216,6 +1224,7 @@ function updatePreview(activity, connected) {
       const btn = document.createElement('span');
       btn.className = 'preview-btn';
       btn.textContent = b.label;
+      btn.title = b.url || '';
       els.previewButtons.appendChild(btn);
     });
   }
@@ -1426,6 +1435,7 @@ function applyPresetOneClick(preset) {
 wickedRP.onRpcStatus((data) => {
   rpcConnected = !!data.connected;
   connectedInstances = data.instances || [];
+  if (data.sync) applyAccountSync(data.sync);
   els.statusDot.classList.toggle('connected', rpcConnected);
   els.statusDot.classList.toggle('disconnected', !rpcConnected);
   els.statusText.textContent = rpcConnected ? t('connected') : t('disconnected');
@@ -1435,11 +1445,11 @@ wickedRP.onRpcStatus((data) => {
   // Show the connected Discord account
   const userEl = document.getElementById('connected-user');
   if (userEl) {
-    if (data.user && data.user.displayName) {
-      userEl.textContent = `@${data.user.displayName}`;
+    const primary = connectedInstances.find(i => i.id === selectedDiscordType && i.connected && i.user);
+    if (primary) {
+      userEl.textContent = `${primary.user.displayName} (@${primary.user.username})`;
       userEl.style.display = 'block';
-      // Remember it for the profile preview card
-      try { localStorage.setItem('wickedRP.account', `@${data.user.displayName}`); } catch (e) {}
+      try { localStorage.setItem('wickedRP.account', `@${primary.user.username}`); } catch (e) {}
     } else if (!rpcConnected) {
       userEl.style.display = 'none';
     }
@@ -1677,6 +1687,7 @@ async function loadProfiles() {
   currentTheme = settings.theme || 'dark';
   currentLang = settings.language || 'en';
   selectedDiscordType = settings.selectedDiscordType || 'discord';
+  selectedDiscordTypes = settings.selectedDiscordTypes || [selectedDiscordType];
   if (els.settingLang) els.settingLang.value = currentLang;
   applyTheme(currentTheme);
   applyTranslations();
@@ -1696,45 +1707,101 @@ async function loadDiscordInstances() {
   try {
     discordInstances = await wickedRP.getDiscordInstances();
     connectedInstances = await wickedRP.getConnectedInstances();
+    if (wickedRP.getAccountSync) applyAccountSync(await wickedRP.getAccountSync());
     renderDiscordInstances();
   } catch (e) {
     console.error('Failed to load Discord instances:', e.message);
   }
 }
-
+function applyAccountSync(sync) {
+  if (!sync) return;
+  accountSync = sync;
+  if (Array.isArray(sync.selectedIds) && sync.selectedIds.length) selectedDiscordTypes = sync.selectedIds;
+  if (sync.primaryId) selectedDiscordType = sync.primaryId;
+  const sel = document.getElementById('discord-type-select');
+  if (sel) sel.value = selectedDiscordType;
+  const all = document.getElementById('apply-all-accounts');
+  if (all) all.checked = !!sync.applyAll;
+  const sum = document.getElementById('account-sync-summary');
+  if (sum) sum.textContent = `${sync.distinctAccounts} distinct account(s) synced · ${sync.selectedIds.length} selected · ${sync.targets.length} receiving presence` +
+    (sync.duplicates && sync.duplicates.length ? ' · ⚠️ same account on multiple clients' : '') +
+    ` · synced ${new Date(sync.syncedAt).toLocaleTimeString()}`;
+}
+async function saveAccountSelection(ids, primaryId, applyAll) {
+  const r = await wickedRP.setSelectedAccounts({ ids, primaryId, applyAll });
+  if (r && r.sync) applyAccountSync(r.sync);
+  renderDiscordInstances();
+  return r;
+}
 function renderDiscordInstances() {
   let statusEl = document.getElementById('discord-auto-status');
-  if (!statusEl) {
-    statusEl = document.createElement('div');
-    statusEl.id = 'discord-auto-status';
-    statusEl.className = 'discord-auto-status';
-    const statusCard = document.querySelector('.status-card');
-    if (statusCard) statusCard.parentNode.insertBefore(statusEl, statusCard.nextSibling);
-  }
-
-  if (discordInstances.length === 0) {
-    statusEl.innerHTML = '<span style="color:var(--text-dim);font-size:11px;">No Discord detected — open Discord, PTB, or Canary</span>';
+  if (!statusEl) return;
+  const rows = accountSync && accountSync.accounts ? accountSync.accounts.filter(a => a.running || a.connected)
+    : discordInstances.map(d => ({ ...d, connected: !!connectedInstances.find(i => i.id === d.id)?.connected,
+        user: connectedInstances.find(i => i.id === d.id)?.user || null,
+        label: connectedInstances.find(i => i.id === d.id)?.label || d.name,
+        selected: selectedDiscordTypes.includes(d.id), primary: d.id === selectedDiscordType, syncState: 'waiting' }));
+  if (!rows.length) {
+    statusEl.innerHTML = '<span style="color:var(--text-dim);font-size:11px;">No Discord detected — open Discord, PTB, Canary, or Development</span>';
     statusEl.style.display = 'block';
     return;
   }
-  statusEl.innerHTML = discordInstances.map((d) => {
-    const conn = connectedInstances.find((i) => i.id === d.id);
-    const label = conn?.label || d.name;
-    const active = d.id === selectedDiscordType;
-    return `<button class="discord-account-btn" data-type="${d.id}" style="margin:2px;padding:6px 10px;border-radius:8px;cursor:pointer;${active ? 'outline:2px solid var(--success);font-weight:bold;' : ''}">${active ? '● ' : ''}${escapeHtml(label)}${conn?.connected ? '' : ' (click to connect)'}</button>`;
+  statusEl.innerHTML = rows.map((a) => {
+    const name = a.user ? `${escapeHtml(a.user.displayName || a.user.username)} <span style="opacity:.75">@${escapeHtml(a.user.username)}</span>` : 'waiting for account…';
+    const badge = a.primary ? ' ★ primary' : '';
+    const dup = a.duplicate ? ' ⚠️ duplicate account' : '';
+    const state = a.connected ? `🟢 synced${a.pipe != null ? ' · pipe ' + a.pipe : ''}` : '🟡 running, connecting…';
+    const avatar = a.avatarUrl ? `<img src="${escapeHtml(a.avatarUrl)}" alt="" style="width:28px;height:28px;border-radius:50%;vertical-align:middle;margin-right:6px">` : '';
+    const profileOpts = ['<option value="">Profile: current</option>'].concat((profiles || []).map(pr =>
+      `<option value="${escapeHtml(pr.id)}">${escapeHtml(pr.name)}</option>`)).join('');
+    return `<div class="discord-account-card" data-type="${a.id}" style="margin:4px 0;padding:8px;border-radius:10px;border:1px solid var(--border);cursor:pointer;${a.primary ? 'outline:2px solid var(--success);' : ''}${a.selected ? '' : 'opacity:.72;'}">
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer" title="Use this account">
+        <input type="checkbox" class="discord-account-check" data-type="${a.id}" ${a.selected ? 'checked' : ''}>
+        ${avatar}<span><b>${escapeHtml(a.name)}</b>${badge}<br>${name}<br><small>${state}${dup}</small></span>
+      </label>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">
+        <button class="btn-outline acct-only" data-type="${a.id}">Only this</button>
+        <button class="btn-outline acct-apply" data-type="${a.id}" ${a.connected ? '' : 'disabled'}>Apply here</button>
+        <button class="btn-outline acct-clear" data-type="${a.id}" ${a.connected ? '' : 'disabled'}>Clear here</button>
+        <select class="acct-profile" data-type="${a.id}" title="Presence profile for this account">${profileOpts}</select>
+      </div></div>`;
   }).join('');
   statusEl.style.display = 'block';
-  statusEl.querySelectorAll('.discord-account-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const result = await wickedRP.switchDiscordAccount(btn.dataset.type);
-      if (result?.ok) { selectedDiscordType = result.selectedId; showToast(result.message, 'success'); }
-      else showToast(result?.error || 'Could not switch account', 'error');
-      loadDiscordInstances(); setTimeout(loadDiscordInstances, 1500);
-    });
-  });
+  statusEl.querySelectorAll('.discord-account-check').forEach(cb => cb.addEventListener('change', async (e) => {
+    e.stopPropagation();
+    let ids = cb.checked ? [...new Set([...selectedDiscordTypes, cb.dataset.type])]
+      : selectedDiscordTypes.filter(id => id !== cb.dataset.type);
+    if (!ids.length) { cb.checked = true; showToast('Keep at least one account selected.', 'info'); return; }
+    await saveAccountSelection(ids, ids.includes(selectedDiscordType) ? selectedDiscordType : ids[0]);
+    showToast(`Presence targets: ${ids.length} account(s)`, 'success');
+  }));
+  statusEl.querySelectorAll('.discord-account-card').forEach(card => card.addEventListener('click', async (e) => {
+    if (e.target.closest('button,select,input,label')) return;
+    const result = await wickedRP.switchDiscordAccount(card.dataset.type);
+    if (result?.ok) { selectedDiscordType = result.selectedId; if (result.sync) applyAccountSync(result.sync); showToast(result.message, 'success'); }
+    else showToast(result?.error || 'Could not switch account', 'error');
+    loadDiscordInstances();
+  }));
+  statusEl.querySelectorAll('.acct-only').forEach(b => b.addEventListener('click', async () => {
+    await saveAccountSelection([b.dataset.type], b.dataset.type);
+    const result = await wickedRP.switchDiscordAccount(b.dataset.type);
+    showToast(result?.message || 'Selected only this account', result?.ok ? 'success' : 'error');
+    loadDiscordInstances();
+  }));
+  statusEl.querySelectorAll('.acct-apply').forEach(b => b.addEventListener('click', async () => {
+    const r = await wickedRP.applyAccountPresence({ discordType: b.dataset.type, activity: readForm() });
+    showToast(r.success ? 'Presence applied to that account.' : (r.error || 'Apply failed'), r.success ? 'success' : 'error');
+  }));
+  statusEl.querySelectorAll('.acct-clear').forEach(b => b.addEventListener('click', async () => {
+    const r = await wickedRP.clearAccountPresence(b.dataset.type);
+    showToast(r.success ? 'Presence cleared on that account.' : (r.error || 'Clear failed'), r.success ? 'success' : 'error');
+  }));
+  statusEl.querySelectorAll('.acct-profile').forEach(sel => sel.addEventListener('change', async () => {
+    const r = await wickedRP.assignAccountProfile({ discordType: sel.dataset.type, profileId: sel.value || null });
+    showToast(r.success ? `Profile assigned to ${r.account}` : (r.error || 'Assign failed'), r.success ? 'success' : 'error');
+  }));
 }
 
-setInterval(()=>{ if(document.visibilityState==='visible') loadDiscordInstances(); }, 10000);
 function selectDiscordType(type) {
   selectedDiscordType = type;
   wickedRP.saveSelectedDiscordType(type);
@@ -2696,6 +2763,8 @@ async function initEnhance(){
   if($('enh-anim-rotation'))$('enh-anim-rotation').checked=!!en.animatedRotationEnabled;
   if($('enh-anim-urls'))$('enh-anim-urls').value=en.animatedUrls||'';
   if($('enh-anim-min'))$('enh-anim-min').value=en.animatedRotationMin||5;
+  if($('enh-anim-shuffle'))$('enh-anim-shuffle').checked=!!en.animatedShuffle;
+  if($('enh-anim-slot'))$('enh-anim-slot').value=en.animatedSlot||'large';
   if($('enh-coding'))$('enh-coding').checked=!!en.codingPresenceEnabled;
   if($('enh-coding-template'))$('enh-coding-template').value=en.codingTemplate||'💻 {app} — {title}';
   if($('enh-hotkey-toggle'))$('enh-hotkey-toggle').value=en.hotkeys?.toggle||'';
@@ -2713,8 +2782,19 @@ async function initEnhance(){
   const th=$('enh-themes');if(th){th.innerHTML='';(enhanceData.themes||[]).forEach(t=>{const b=document.createElement('button');b.className='btn btn-outline';b.textContent=t.name;b.addEventListener('click',()=>{applyTheme(t.id);saveSettings({theme:t.id});});th.appendChild(b);});}
   const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};
   refreshClips();
-  $('btn-gif-apply')?.addEventListener('click',()=>{const url=$('enh-gif-url').value.trim();if(!/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(url)){showToast('Paste an https GIF/WebP/AVIF URL for animated presence.','error');return;}
-    els.fieldLargeImage.value=url;const img=$('enh-gif-preview');img.src=url;img.style.display='block';updatePreview(readForm(),rpcConnected);showView('presence');showToast('Animated image set — Apply Presence to go live.','success');});
+  const animatedOk=u=>/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(u);
+  const setAnimated=(field,url,label)=>{if(!animatedOk(url)){showToast('Paste a direct https GIF/WebP/AVIF URL.','error');return false;}
+    field.value=url;const img=$('enh-gif-preview');img.src=url;img.style.display='block';
+    updatePreview(readForm(),rpcConnected);showToast(label+' animated image set — Apply Presence to go live.','success');return true;};
+  $('btn-gif-apply')?.addEventListener('click',()=>{if(setAnimated(els.fieldLargeImage,$('enh-gif-url').value.trim(),'Large'))showView('presence');});
+  $('btn-gif-small-apply')?.addEventListener('click',()=>{if(setAnimated(els.fieldSmallImage,$('enh-gif-small-url').value.trim(),'Small'))showView('presence');});
+  $('btn-gif-both-apply')?.addEventListener('click',()=>{const a=setAnimated(els.fieldLargeImage,$('enh-gif-url').value.trim(),'Large');
+    const b=setAnimated(els.fieldSmallImage,$('enh-gif-small-url').value.trim(),'Small');if(a||b)showView('presence');});
+  $('btn-clip-button')?.addEventListener('click',()=>{const url=$('enh-clip-url').value.trim();
+    if(!/^https:\/\//i.test(url)){showToast('Paste an https clip/video link.','error');return;}
+    if(!els.fieldBtn1Url.value||/Watch Clip/.test(els.fieldBtn1Label.value)){els.fieldBtn1Label.value='🎬 Watch Clip';els.fieldBtn1Url.value=url;}
+    else{els.fieldBtn2Label.value='🎬 Watch Clip';els.fieldBtn2Url.value=url;}
+    updatePreview(readForm(),rpcConnected);showView('presence');showToast('Watch Clip pill button added — Apply Presence.','success');});
   $('enh-gif-url')?.addEventListener('input',e=>{const img=$('enh-gif-preview');if(/^https:\/\//.test(e.target.value)){img.src=e.target.value;img.style.display='block';}});
   $('btn-clip-convert')?.addEventListener('click',async()=>{const filename=$('enh-clip-file').value;if(!filename){showToast('Upload a clip in Media Manager first.','error');return;}
     $('enh-clip-result').textContent='Converting…';const r=await wickedRP.convertClip({filename,start:Number($('enh-clip-start').value)||0,duration:Number($('enh-clip-dur').value)||5,width:Number($('enh-clip-width').value)||512,fps:Number($('enh-clip-fps').value)||15});
@@ -2732,6 +2812,7 @@ async function initEnhance(){
 }
 async function saveEnhance(){const $=id=>document.getElementById(id);const r=await wickedRP.saveEnhancements({
   animatedRotationEnabled:$('enh-anim-rotation')?.checked,animatedUrls:$('enh-anim-urls')?.value,animatedRotationMin:Number($('enh-anim-min')?.value)||5,
+  animatedShuffle:$('enh-anim-shuffle')?.checked,animatedSlot:$('enh-anim-slot')?.value||'large',
   codingPresenceEnabled:$('enh-coding')?.checked,codingTemplate:$('enh-coding-template')?.value,
   hotkeys:{toggle:$('enh-hotkey-toggle')?.value,clear:$('enh-hotkey-clear')?.value},
   apiTokenEnabled:$('enh-api-token-on')?.checked,apiToken:$('enh-api-token')?.value,
@@ -2793,5 +2874,16 @@ try {
  catch(e){out.textContent='Health check failed: '+e.message;}});
  const t=document.getElementById('apply-all-accounts');
  if(t){wickedRP.getStoredSettings().then(s=>{t.checked=s&&s.applyAllAccounts===true;}).catch(()=>{});
-  t.addEventListener('change',async()=>{await wickedRP.saveSettings({applyAllAccounts:t.checked});
-   showToast(t.checked?'Presence will apply to ALL accounts':'Presence applies to selected account only','info');});}})();
+  t.addEventListener('change',async()=>{await saveAccountSelection(selectedDiscordTypes,selectedDiscordType,t.checked);
+   showToast(t.checked?'Presence will apply to ALL connected accounts':'Presence applies to selected accounts only','info');});}
+ const allBtn=document.getElementById('btn-accounts-all');
+ if(allBtn)allBtn.addEventListener('click',async()=>{const sync=await wickedRP.getAccountSync();
+   const ids=sync.accounts.filter(a=>a.connected).map(a=>a.id);
+   if(!ids.length){showToast('No connected accounts yet.','error');return;}
+   await saveAccountSelection(ids,selectedDiscordType);showToast(`Selected ${ids.length} connected account(s).`,'success');});
+ const resyncBtn=document.getElementById('btn-accounts-resync');
+ if(resyncBtn)resyncBtn.addEventListener('click',async()=>{resyncBtn.disabled=true;resyncBtn.textContent='↻ Resyncing…';
+   try{const r=await wickedRP.resyncAccounts();if(r.sync)applyAccountSync(r.sync);renderDiscordInstances();
+    showToast('Account names resynced from Discord.','success');}
+   catch(e){showToast('Resync failed: '+e.message,'error');}
+   resyncBtn.disabled=false;resyncBtn.textContent='↻ Resync account names';});})();

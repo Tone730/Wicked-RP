@@ -21,6 +21,11 @@ contextBridge.exposeInMainWorld('wickedRP', {
   switchDiscordAccount: (discordType) => ipcRenderer.invoke('switch-discord-account', discordType),
   presenceHealth: () => ipcRenderer.invoke('presence-health'),
   assignAccountProfile: (opts) => ipcRenderer.invoke('assign-account-profile', opts),
+  getAccountSync: () => ipcRenderer.invoke('get-account-sync'),
+  setSelectedAccounts: (opts) => ipcRenderer.invoke('set-selected-accounts', opts),
+  resyncAccounts: () => ipcRenderer.invoke('resync-accounts'),
+  clearAccountPresence: (discordType) => ipcRenderer.invoke('clear-account-presence', discordType),
+  applyAccountPresence: (opts) => ipcRenderer.invoke('apply-account-presence', opts),
 
   // Media
   getMediaList: () => ipcRenderer.invoke('get-media-list'),

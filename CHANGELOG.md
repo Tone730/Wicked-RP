@@ -1,4 +1,10 @@
 # Changelog
+## 3.4.0
+- Multi-account max: Discord/PTB/Canary/Development cards with avatar + real display name/@username from READY, multi-select checkboxes (presence to several accounts at once), primary account, Only this, Select all connected, per-account Apply/Clear/profile, duplicate-account warning, Resync account names (fresh READY read after switching accounts inside a client), sync summary. Deselecting clears presence there; presence never lands on unselected accounts.
+- GIF/clip/video max: animated external GIF/WebP/AVIF in BOTH large + small slots, Set Large/Small/Both, clip/video/YouTube/Twitch link as Watch Clip pill button (Streaming type for Twitch/YouTube), rotation playlist with shuffle + slot choice (off by default).
+- Pill buttons: customizable label+redirect presets (Join Server/Website/YouTube/Twitch/Shop/DM), plus clickable large/small image and details/state text URLs.
+- Fix: connected-user label shows the primary selected account, not whichever client connected last.
+
 ## 3.3.0
 - Core fix: presence never falls back to a different account when the selected client is disconnected.
 - IPC: pending presence calls reject immediately on close/error instead of hanging; write errors surfaced.

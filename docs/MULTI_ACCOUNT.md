@@ -1,16 +1,22 @@
 # Multiple Discord accounts
 
 Wicked RP detects Discord, Discord PTB, Discord Canary, and Discord
-Development when they are running. Each client can be signed into a
-different account.
+Development. Each client can be signed into a different account; the real
+display name and @username are read from the RPC READY dispatch (no tokens)
+and shown on its account card with avatar, pipe, and sync state.
 
-Click an account button to switch: Wicked RP connects that client,
-reads the account name from the RPC READY dispatch (no tokens), shows
-`Client — Display Name (@username)`, saves it as the selected client,
-and reapplies your current presence to that account. Presence can apply
-to the selected account or all connected accounts.
+- Tick several accounts to send presence to all of them at once.
+- Click a card to make it primary (profile card / default switch target).
+- **Only this** selects just that account. **Select all connected** ticks
+  every connected account. **Apply to ALL** overrides selection.
+- Per account: Apply here, Clear here, and a presence-profile assignment.
+- Deselecting an account clears presence there. Presence never lands on
+  an unselected account.
+- Switched accounts inside a Discord client? Hit **Resync account names**
+  for a fresh READY read.
+- Same account on two clients shows a duplicate warning — log into a
+  different account in PTB/Canary for distinct presence.
 
-Note: Discord assigns IPC pipes (discord-ipc-0..9) in the order clients
-open. If two clients were opened in an unusual order, reconnect after
-opening them in your preferred order and verify the account label shown
-before applying presence.
+Discord assigns IPC pipes (discord-ipc-0..9) in the order clients open.
+Wicked RP claims pipes one client at a time and dedupes by user id, so
+each card is a distinct account; verify the label before applying.

@@ -76,10 +76,17 @@
               <option value="discord">Discord</option>
               <option value="discordptb">Discord PTB</option>
               <option value="discordcanary">Discord Canary</option>
+              <option value="discorddevelopment">Discord Development</option>
             </select>
           </div>
           <div id="discord-auto-status" style="margin-top:8px;"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn-outline" id="btn-accounts-all" style="flex:1">Select all connected</button>
+            <button class="btn-outline" id="btn-accounts-resync" style="flex:1">↻ Resync account names</button>
+          </div>
+          <div id="account-sync-summary" style="font-size:11px;margin-top:6px;color:var(--text-dim)"></div>
           <label style="display:flex;gap:6px;align-items:center;font-size:11px;margin-top:8px;cursor:pointer"><input type="checkbox" id="apply-all-accounts"> Apply presence to ALL connected accounts</label>
+          <p class="field-hint" style="font-size:11px">Tick accounts to use several at once. Click a card to make it primary.</p>
           <button class="btn-outline" id="btn-presence-health" style="margin-top:8px;width:100%">Check presence health</button>
           <div id="presence-health-out" style="font-size:11px;margin-top:6px;"></div>
         </div>
@@ -372,7 +379,8 @@
               </div>
 
               <div class="form-section">
-                <h3 class="section-title" data-i18n="button1Label">Buttons</h3>
+                <h3 class="section-title" data-i18n="button1Label">Pill Buttons (max 2 — Discord limit)</h3>
+                <p class="field-hint">Custom label + redirect: Join Server (discord.gg), Website, YouTube, Twitch, shop, clip — any https link. Presets in Enhance → Buttons Builder.</p>
                 <div class="form-row">
                   <div class="form-field half">
                     <label>Button 1 Label</label>
@@ -392,6 +400,18 @@
                     <label>Button 2 URL</label>
                     <input type="text" id="field-btn2-url" placeholder="https://example.com" value="https://github.com/Tone730/Wicked-RP">
                   </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field half"><label>Large image click URL</label>
+                    <input type="text" id="field-large-url" placeholder="https://discord.gg/yourserver"></div>
+                  <div class="form-field half"><label>Small image click URL</label>
+                    <input type="text" id="field-small-url" placeholder="https://youtube.com/@you"></div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field half"><label>Details text click URL</label>
+                    <input type="text" id="field-details-url" placeholder="https://your-website.com"></div>
+                  <div class="form-field half"><label>State text click URL</label>
+                    <input type="text" id="field-state-url" placeholder="https://youtube.com/watch?v=..."></div>
                 </div>
               </div>
 
@@ -975,10 +995,17 @@
         <div class="settings-container glass">
           <div class="settings-section"><h3 class="section-title">🎬 Animated GIF / Clip Presence</h3>
             <p class="field-hint">Discord truth: Developer Portal uploads are still images only (PNG/JPEG/WebP). <b>External https GIF / animated WebP / AVIF URLs animate</b> — paste one as Large Image. Video files can't be presence images: convert a clip to GIF, host it, paste the URL, or link the clip with a button.</p>
-            <label class="field-label">Animated image URL (https .gif/.webp/.avif)</label>
-            <div style="display:flex;gap:8px"><input type="text" id="enh-gif-url" placeholder="https://example.com/animation.gif" style="flex:1"><button class="btn btn-primary" id="btn-gif-apply">Apply Animated</button></div>
+            <label class="field-label">Large animated image URL (https .gif/.webp/.avif)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-gif-url" placeholder="https://example.com/animation.gif" style="flex:1"><button class="btn btn-primary" id="btn-gif-apply">Set Large</button></div>
+            <label class="field-label" style="margin-top:10px">Small animated badge URL (both slots can animate — Discord maximum)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-gif-small-url" placeholder="https://example.com/badge.gif" style="flex:1"><button class="btn btn-primary" id="btn-gif-small-apply">Set Small</button><button class="btn btn-outline" id="btn-gif-both-apply">Set Both</button></div>
+            <label class="field-label" style="margin-top:10px">Short clip / video link (MP4/WebM/YouTube/Twitch — becomes Watch Clip button)</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-clip-url" placeholder="https://example.com/clip.mp4" style="flex:1"><button class="btn btn-outline" id="btn-clip-button">Add Watch Button</button></div>
             <img id="enh-gif-preview" alt="Animated preview" style="display:none;max-width:220px;border-radius:12px;margin-top:10px">
-            <label style="display:block;margin-top:12px"><input type="checkbox" id="enh-anim-rotation"> Rotate animated URLs</label>
+            <label style="display:block;margin-top:12px"><input type="checkbox" id="enh-anim-rotation"> Rotate animated URLs (off by default)</label>
+            <label style="display:block;margin-top:6px"><input type="checkbox" id="enh-anim-shuffle"> Shuffle rotation (never same twice)</label>
+            <label class="field-label">Rotation slot</label>
+            <select id="enh-anim-slot"><option value="large">Large image</option><option value="small">Small badge</option><option value="both">Both slots</option></select>
             <label class="field-label">Rotation URLs (one per line)</label><textarea id="enh-anim-urls" rows="3" style="width:100%"></textarea>
             <label class="field-label">Rotate every (minutes)</label><input type="number" id="enh-anim-min" min="1" max="1440" value="5">
             <h4>Clip → GIF converter (ffmpeg)</h4>
