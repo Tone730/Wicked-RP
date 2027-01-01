@@ -1193,8 +1193,30 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn btn-outline" id="btn-pack-export">📦 Copy Profile Pack (JSON)</button>
               <button class="btn btn-outline" id="btn-pack-import">📥 Import Profile Pack</button>
-              <button class="btn btn-outline" id="btn-browser-import">🌐 Import Browser Media JSON</button></div>
+              <button class="btn btn-outline" id="btn-browser-import">🌐 Import Browser Media JSON</button>
+              <button class="btn btn-outline" id="btn-pack-download">⬇️ Download Pack File</button>
+              <label class="btn btn-outline" style="cursor:pointer">⬆️ Import Pack File<input type="file" id="enh-pack-file" accept=".json,application/json" style="display:none"></label></div>
             <textarea id="enh-pack-text" rows="3" style="width:100%;margin-top:8px" placeholder='Paste a profile pack, or browser-media JSON like {"service":"YouTube Music","title":"Song","artist":"Artist","url":"https://…"} — incognito/private payloads build no presence.'></textarea>
+            <label class="field-label" style="margin-top:14px">🆕 Live sync — Last.fm / Plex / Jellyfin / Trakt / OBS / calendar (your own keys, nothing bundled)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input type="password" id="enh-lastfm-key" placeholder="Your Last.fm API key" style="flex:1;min-width:150px">
+              <button class="btn btn-outline" id="btn-lastfm-live">🎧 Last.fm Live</button></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <select id="enh-media-kind"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option><option value="trakt">Trakt</option></select>
+              <input type="text" id="enh-media-base" placeholder="http://192.168.1.5:32400" style="flex:2;min-width:170px">
+              <input type="password" id="enh-media-token" placeholder="Your token / client ID" style="flex:1;min-width:150px">
+              <button class="btn btn-outline" id="btn-media-live">🎬 Now Watching Live</button></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <label style="align-self:center"><input type="checkbox" id="enh-obs-running"> OBS running</label>
+              <label style="align-self:center"><input type="checkbox" id="enh-obs-live"> Stream active</label>
+              <input type="text" id="enh-obs-scene" placeholder="Scene name" style="flex:1;min-width:110px">
+              <button class="btn btn-outline" id="btn-obs-live">🎬 OBS Live Card</button>
+              <button class="btn btn-outline" id="btn-browser-snippet">🌐 Copy Browser Sync Snippet</button>
+              <button class="btn btn-outline" id="btn-winget">📦 Copy Winget Manifest</button></div>
+            <textarea id="enh-ics-text" rows="3" style="width:100%;margin-top:8px" placeholder="Paste calendar .ics text here — builds presence from the current/next event."></textarea>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn btn-outline" id="btn-ics">📅 Calendar (.ics) Presence</button></div>
+            <p class="field-hint">Live buttons fetch once when clicked and load the form — review, then Apply. Keys/tokens stay in this window, never saved to the repo. Browser snippet posts only title/artist/url to Wicked RP on this PC (127.0.0.1).</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
               <button class="btn btn-outline" id="btn-stats-csv">📊 Copy Presence Stats (CSV)</button>
               <button class="btn btn-outline" id="btn-stats-json">📊 Copy Stats (JSON)</button>
@@ -1350,6 +1372,17 @@
                 <option value="es">Español</option>
                 <option value="fr">Français</option>
                 <option value="de">Deutsch</option>
+                <option value="pt">Português</option>
+                <option value="it">Italiano</option>
+                <option value="nl">Nederlands</option>
+                <option value="pl">Polski</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+                <option value="zh">中文</option>
+                <option value="ru">Русский</option>
+                <option value="tr">Türkçe</option>
+                <option value="ar">العربية</option>
+                <option value="hi">हिन्दी</option>
               </select>
             </div>
           </div>
