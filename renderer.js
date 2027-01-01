@@ -2993,6 +2993,30 @@ async function initEnhance(){
       r.success?'success':'error');});
   $('btn-browser-import')?.addEventListener('click',()=>moreApply('browserImport',
     {payload:$('enh-pack-text').value.trim()},'Browser media presence'));
+  // ---- Harvest round 5 life cards (reading/workout/lfg/commissions/…) ----
+  const h5=()=>({title:$('enh-h5-title').value.trim(),sub:$('enh-h5-sub').value.trim(),
+    num:$('enh-h5-num').value,url:$('enh-h5-url').value.trim()});
+  $('btn-more-reading')?.addEventListener('click',()=>{const o=h5();
+    moreApply('reading',{title:o.title,author:o.sub,page:o.num,url:o.url},'Reading presence');});
+  $('btn-more-workout')?.addEventListener('click',()=>{const o=h5();
+    moreApply('workout',{exercise:o.title,minutes:o.num},'Workout presence');});
+  $('btn-more-lfg')?.addEventListener('click',()=>{const o=h5();
+    moreApply('lfg',{game:o.title,rank:o.sub,max:o.num,have:1,joinUrl:o.url},'LFG card');});
+  $('btn-more-commissions')?.addEventListener('click',()=>{const o=h5();
+    moreApply('commissions',{skill:o.title,priceFrom:o.sub,slotsOpen:o.num,url:o.url},'Commissions card');});
+  $('btn-more-tournament')?.addEventListener('click',()=>{const o=h5();
+    moreApply('tournament',{name:o.title,opponent:o.sub,url:o.url},'Tournament card');});
+  $('btn-more-mood')?.addEventListener('click',()=>{const o=h5();
+    moreApply('mood',{level:o.num,label:o.title,note:o.sub},'Mood card');});
+  $('btn-more-travel')?.addEventListener('click',()=>{const o=h5();
+    moreApply('travel',{to:o.title,from:o.sub,departMins:o.num},'Travel card');});
+  $('btn-more-clock')?.addEventListener('click',()=>{const o=h5();
+    moreApply('clock',{city:o.title,available:o.sub,utcOffset:o.num},'World clock card');});
+  $('btn-more-creative')?.addEventListener('click',()=>{const o=h5();
+    moreApply('creative',{project:o.title,tool:o.sub,url:o.url},'Creative presence');});
+  $('btn-more-linkbio')?.addEventListener('click',()=>{const o=h5();
+    moreApply('linkbio',{headline:o.title,tagline:o.sub,
+      links:o.url?[{label:'🔗 Open Link',url:o.url}]:[]},'Link-in-bio card');});
   // ---- Soundboard -> Discord via virtual cable output picker ----
   const guideOl=(id,items)=>{const el=$(id);if(el)el.innerHTML=(items||[]).map(x=>`<li>${escapeHtml(x)}</li>`).join('');};
   guideOl('enh-sound-guide',enhanceData.soundGuide);guideOl('enh-mic-guide',enhanceData.micGuide);

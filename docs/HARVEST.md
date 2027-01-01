@@ -66,3 +66,9 @@ theme preset CSS vars, schedule priority + source priority helpers.
   JSON (share a whole setup; junk packs rejected plainly), PreMiD-style
   browser-media payload import by pasting JSON (incognito/private = no
   presence; no extension, no local server, no user tokens).
+
+- **Harvest round 5 (v3.11.0)**: life-card builders seen across presence /
+  profile tools, reimplemented — reading progress, workout/streak, LFG
+  squad spots, commissions open/closed, tournament competing, mood scale,
+  travel countdown + world-clock availability (manual entry, no tracking),
+  creative/design presence, link-in-bio pill card.

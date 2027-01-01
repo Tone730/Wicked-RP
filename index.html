@@ -1183,7 +1183,26 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
               <button class="btn btn-outline" id="btn-stats-csv">📊 Copy Presence Stats (CSV)</button>
               <button class="btn btn-outline" id="btn-stats-json">📊 Copy Stats (JSON)</button>
-            </div></div>
+            </div>
+            <label class="field-label" style="margin-top:12px">🆕 Life cards — reading / workout / LFG / commissions / tournament / mood / travel / clock / creative / link-in-bio</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input type="text" id="enh-h5-title" placeholder="Title (book, game, skill, city…)" style="flex:2;min-width:170px">
+              <input type="text" id="enh-h5-sub" placeholder="Detail (author, rank, opponent, tagline…)" style="flex:2;min-width:170px">
+              <input type="number" id="enh-h5-num" placeholder="Number (page, spots, slots, mood 1-5…)" style="width:190px">
+              <input type="text" id="enh-h5-url" placeholder="https:// link for pill button (optional)" style="flex:2;min-width:170px"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn btn-outline" id="btn-more-reading">📖 Reading</button>
+              <button class="btn btn-outline" id="btn-more-workout">🏋️ Workout</button>
+              <button class="btn btn-outline" id="btn-more-lfg">🔎 LFG Squad</button>
+              <button class="btn btn-outline" id="btn-more-commissions">✅ Commissions</button>
+              <button class="btn btn-outline" id="btn-more-tournament">🏆 Tournament</button>
+              <button class="btn btn-outline" id="btn-more-mood">🔥 Mood</button>
+              <button class="btn btn-outline" id="btn-more-travel">🧳 Travel</button>
+              <button class="btn btn-outline" id="btn-more-clock">🕐 World Clock</button>
+              <button class="btn btn-outline" id="btn-more-creative">🎨 Creative</button>
+              <button class="btn btn-outline" id="btn-more-linkbio">🔗 Link-in-Bio</button>
+            </div>
+            <p class="field-hint">Fill title + detail + number, tap a card — it loads the presence form for review, nothing auto-applies. Travel/clock are manual entry (no live tracking, no location leak).</p></div>
           <div class="settings-section"><h3 class="section-title">🎭 Profile Customization Studio</h3>
             <p class="field-hint">Gradients, accent, avatar frame, name styles, bio templates — applied live to the 3D preview card. Copy the profile pack / bio / styled name into Discord itself (RPC can't change your real banner/bio).</p>
             <div id="enh-profile-gradients" style="display:flex;gap:8px;flex-wrap:wrap"></div>

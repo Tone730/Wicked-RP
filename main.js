@@ -29,6 +29,7 @@ const nowPlaying = require('./lib/nowplaying');
 const harvest2 = require('./lib/harvest2');
 const harvest3 = require('./lib/harvest3');
 const harvest4 = require('./lib/harvest4');
+const harvest5 = require('./lib/harvest5');
 const soundboard = require('./lib/soundboard');
 const profileCustom = require('./lib/profile-custom');
 const vfx = require('./lib/vfx');
@@ -1981,7 +1982,7 @@ ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
   const r=music.parseMusicLink(o.url,o);
   return r?{success:true,activity:r.activity,shareText:r.shareText,service:r.service}
           :{success:false,error:'Paste a YouTube, YouTube Music, Spotify, or SoundCloud link.'};}
- const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o),live:o=>harvest4.livePresence(o),focus:o=>harvest4.focusPresence(o),calendar:o=>harvest4.calendarPresence(o),game:o=>harvest4.gameSessionPresence(o),weather:o=>harvest4.weatherPresence(o),browserImport:o=>harvest4.browserMediaImport(o.payload??o)};
+ const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o),live:o=>harvest4.livePresence(o),focus:o=>harvest4.focusPresence(o),calendar:o=>harvest4.calendarPresence(o),game:o=>harvest4.gameSessionPresence(o),weather:o=>harvest4.weatherPresence(o),browserImport:o=>harvest4.browserMediaImport(o.payload??o),reading:o=>harvest5.readingPresence(o),workout:o=>harvest5.workoutPresence(o),lfg:o=>harvest5.lfgPresence(o),commissions:o=>harvest5.commissionsPresence(o),tournament:o=>harvest5.tournamentPresence(o),mood:o=>harvest5.moodPresence(o),travel:o=>harvest5.travelPresence(o),clock:o=>harvest5.clockPresence(o),creative:o=>harvest5.creativePresence(o),linkbio:o=>harvest5.linkBioPresence(o)};
  const fn=tools[action];if(!fn)return{success:false,error:'Unknown tool'};const activity=fn(opts||{});
  return activity?{success:true,activity}:{success:false,error:'Could not build that presence — check the link.'};});
 ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};
