@@ -2785,3 +2785,13 @@ document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('c
 try {
   window.showView = showView;
 } catch (e) { /* ignore */ }
+
+// Presence health + apply-all toggle (off by default)
+(function(){const btn=document.getElementById('btn-presence-health');const out=document.getElementById('presence-health-out');
+ if(btn&&out)btn.addEventListener('click',async()=>{try{const h=await wickedRP.presenceHealth();
+  out.innerHTML=(h.healthy?'✅ Healthy':'⚠️ Needs attention')+'<br>'+[...(h.ok||[]).map(s=>'✓ '+escapeHtml(s)),...(h.issues||[]).map(s=>'• '+escapeHtml(s))].join('<br>');}
+ catch(e){out.textContent='Health check failed: '+e.message;}});
+ const t=document.getElementById('apply-all-accounts');
+ if(t){wickedRP.getStoredSettings().then(s=>{t.checked=s&&s.applyAllAccounts===true;}).catch(()=>{});
+  t.addEventListener('change',async()=>{await wickedRP.saveSettings({applyAllAccounts:t.checked});
+   showToast(t.checked?'Presence will apply to ALL accounts':'Presence applies to selected account only','info');});}})();

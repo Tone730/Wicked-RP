@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('wickedRP', {
   getConnectedInstances: () => ipcRenderer.invoke('get-connected-instances'),
   saveSelectedDiscordType: (discordType) => ipcRenderer.invoke('save-selected-discord-type', discordType),
   switchDiscordAccount: (discordType) => ipcRenderer.invoke('switch-discord-account', discordType),
+  presenceHealth: () => ipcRenderer.invoke('presence-health'),
+  assignAccountProfile: (opts) => ipcRenderer.invoke('assign-account-profile', opts),
 
   // Media
   getMediaList: () => ipcRenderer.invoke('get-media-list'),
