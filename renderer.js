@@ -1053,6 +1053,7 @@ function readForm() {
     smallImageText: els.fieldSmallText.value.trim(),
     largeUrl: document.getElementById('field-large-url')?.value.trim() || null,
     smallUrl: document.getElementById('field-small-url')?.value.trim() || null,
+    statusDisplayType: document.getElementById('field-status-display')?.value === '' ? null : Number(document.getElementById('field-status-display')?.value),
     detailsUrl: document.getElementById('field-details-url')?.value.trim() || null,
     stateUrl: document.getElementById('field-state-url')?.value.trim() || null,
     buttons,
@@ -2131,6 +2132,8 @@ async function loadSettings() {
   els.settingStartOnBoot.checked = !!settings.startOnBoot;
   els.settingMinimizeToTray.checked = settings.minimizeToTray !== false;
   els.settingAutoApply.checked = settings.autoApply !== false;
+  const uc=document.getElementById('setting-update-check'); if(uc) uc.checked = settings.updateCheckOnOpen !== false;
+  const sm=document.getElementById('setting-start-minimised'); if(sm) sm.checked = !!settings.startMinimised;
   els.settingAppId.value = settings.discordAppId || DEFAULT_APP_ID;
   currentTheme = settings.theme || 'dark';
   currentLang = settings.language || 'en';
@@ -2145,6 +2148,8 @@ els.btnSaveSettings.addEventListener('click', async () => {
     startOnBoot: els.settingStartOnBoot.checked,
     minimizeToTray: els.settingMinimizeToTray.checked,
     autoApply: els.settingAutoApply.checked,
+    updateCheckOnOpen: document.getElementById('setting-update-check')?.checked !== false,
+    startMinimised: !!document.getElementById('setting-start-minimised')?.checked,
     discordAppId: els.settingAppId.value.trim(),
     language: els.settingLang ? els.settingLang.value : 'en',
   });
@@ -3115,6 +3120,38 @@ async function saveEnhance(){const $=id=>document.getElementById(id);const r=awa
   savedAppIds:$('enh-saved-appids')?.value||''});
   if(r.success){applyCustomCss(r.enhancements.customCss);showToast('Enhance saved. Hotkeys apply after restart.','success');}else showToast(r.error||'Save failed','error');return r;}
 
+
+// ---------------------------------------------------------------- auto-update
+function renderUpdate(st){
+  if(!st) return;
+  const banner=document.getElementById('update-banner');
+  const bt=document.getElementById('update-banner-text');
+  const txt=document.getElementById('update-status-text');
+  const ver=document.getElementById('update-current-version');
+  const dl=document.getElementById('btn-update-download');
+  const inst=document.getElementById('btn-update-install');
+  const now=document.getElementById('btn-update-now');
+  if(ver) ver.textContent='v'+(st.currentVersion||'');
+  if(txt) txt.textContent=st.text||'';
+  if(dl) dl.classList.toggle('hidden', st.phase!=='available');
+  if(inst) inst.classList.toggle('hidden', st.phase!=='ready');
+  const showBanner=(st.phase==='available'||st.phase==='ready') && st.notify;
+  if(banner){ banner.classList.toggle('hidden', !showBanner); banner.style.display=showBanner?'flex':'none'; }
+  if(bt) bt.textContent=st.phase==='ready' ? ('⬆️ Wicked RP v'+st.version+' downloaded — restart to install') : ('⬆️ Update available: Wicked RP v'+st.version);
+  if(now) now.textContent=st.phase==='ready' ? 'Restart & install' : 'Update now';
+}
+function initUpdates(){
+  if(!wickedRP.getUpdateStatus) return;
+  wickedRP.getUpdateStatus().then(renderUpdate).catch(()=>{});
+  if(wickedRP.onUpdateStatus) wickedRP.onUpdateStatus(renderUpdate);
+  const on=(id,fn)=>{const el=document.getElementById(id); if(el) el.addEventListener('click',fn);};
+  on('btn-update-check',async()=>renderUpdate(await wickedRP.checkForUpdates()));
+  on('btn-update-download',async()=>renderUpdate(await wickedRP.downloadUpdate()));
+  on('btn-update-install',async()=>renderUpdate(await wickedRP.installUpdate()));
+  on('btn-update-now',async()=>{const st=await wickedRP.getUpdateStatus(); renderUpdate(st.phase==='ready'?await wickedRP.installUpdate():await wickedRP.downloadUpdate());});
+  on('btn-update-later',async()=>renderUpdate(await wickedRP.dismissUpdate()));
+}
+
 // ---------------------------------------------------------------- init
 document.querySelectorAll('[data-open-url]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();wickedRP.openUrl(el.dataset.openUrl);}));
 document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('click',()=>{showView(el.dataset.showView);loadMedia();}));
@@ -3136,6 +3173,7 @@ document.querySelectorAll('[data-show-view]').forEach(el=>el.addEventListener('c
     initPomodoro();
     initShareCodes();
     initEnhance();
+    initUpdates();
     loadHistory();
     showView('presence');
     updatePreview(readForm(), rpcConnected);

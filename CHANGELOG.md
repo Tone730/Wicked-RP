@@ -1,4 +1,7 @@
 # Changelog
+## 3.12.0
+- ⬆️ Auto-update button (Klipz-style): checks GitHub Releases when Wicked RP opens (on by default, Settings → Updates toggle) and every 6 hours, banner + Settings **Check now / Update now / Restart & install**, Later silences that version, download/install click-only, always jumps straight to the latest release, honest states (no release yet / offline / dev build). Feed needs the release workflow + first published release — see docs/RELEASING.md; this version itself installs manually once.
+- CustomRP gaps closed: start minimised to tray toggle (off by default), member-list status display type picker (name/details/state).
 ## 3.11.0
 - Harvest round 5 life cards (ideas only, attribution in docs/HARVEST.md): 📖 reading presence with chapter/page progress bar, 🏋️ workout card (sets×reps, streak, session timer), 🔎 LFG squad card (need-X-more + party spots + Join pill), ✅ commissions open/closed card (slots + from-price + Order pill), 🏆 tournament competing card (round/vs/score/bracket pill), 🔥 mood card (1–5 scale), 🧳 travel countdown + 🕐 world-clock availability (manual entry — no live tracking, no location leak), 🎨 creative/design presence, 🔗 link-in-bio card (headline + pill redirects). All in Enhance → More Tools, click-to-load, review then Apply; nothing auto-applies.
 ## 3.10.0

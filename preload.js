@@ -89,6 +89,17 @@ contextBridge.exposeInMainWorld('wickedRP', {
   statsExport: (format) => ipcRenderer.invoke('stats-export', format),
   profilePack: (opts) => ipcRenderer.invoke('profile-pack', opts),
   browseAssets: (appId) => ipcRenderer.invoke('browse-assets', appId),
+  // Auto-update (check on by default; download/install click-only)
+  getUpdateStatus: () => ipcRenderer.invoke('update-get'),
+  checkForUpdates: () => ipcRenderer.invoke('update-check'),
+  downloadUpdate: () => ipcRenderer.invoke('update-download'),
+  installUpdate: () => ipcRenderer.invoke('update-install'),
+  dismissUpdate: () => ipcRenderer.invoke('update-dismiss'),
+  onUpdateStatus: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('update-status', handler);
+    return () => ipcRenderer.removeListener('update-status', handler);
+  },
   // Utilities
   openUrl: (url) => ipcRenderer.invoke('open-url', url),
 
