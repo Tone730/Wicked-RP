@@ -43,3 +43,17 @@ theme preset CSS vars, schedule priority + source priority helpers.
   8 theme CSS presets + copy/clear (sanitized, no @import/url());
   soundboard = local-only file player (no mic injection, no local server
   port; route your own audio device for voice chat).
+
+- **Better Rich Presence / vscord** (MIT): editor + programming-language
+  presence from the window title — coding builder with hide-file/workspace.
+- **Discrakt / Perplex** (MIT): Trakt/Plex/Jellyfin movie/TV watching
+  presence, artwork, progress, minimal mode — watch builder (manual entry;
+  live server polling needs the user's own Trakt/Plex credentials).
+- **Last.fm integrators**: scrobble listening card — builder + profile pill
+  (live polling needs a Last.fm API key, not bundled).
+- **geetRPCS**: private-browsing title masking, witty narrative lines,
+  mouse-energy level, statistics CSV/JSON export.
+- **Solari soundboard (safe version)**: virtual-cable output routing +
+  Voicemeeter mic passthrough guide. Mic injection / local server NOT used.
+- **Discord Profile Studio**: whole-profile customization + live preview —
+  gradient/accent/frame/name-style/bio studio + VFX modes on the 3D card.

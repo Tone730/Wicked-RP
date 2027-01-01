@@ -2391,3 +2391,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!
  .preview-3d-scene .dprofile{transition:none}
  .preview-changed{animation:none}
 }
+
+/* ===== VFX everywhere (profile preview) ===== */
+.dprofile{--vfx-speed:6s;--vfx-glow:14px;--vfx-opacity:.35;--profile-accent:#f43f5e}
+.dprofile[class*="vfx-"] .dprofile-banner{background-size:220% 220%;animation:vfx-gradient var(--vfx-speed) ease infinite}
+@keyframes vfx-gradient{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.dprofile.vfx-glow,.dprofile.vfx-party{animation:vfx-pulse var(--vfx-speed) ease-in-out infinite}
+@keyframes vfx-pulse{0%,100%{box-shadow:0 0 var(--vfx-glow) transparent}50%{box-shadow:0 0 calc(var(--vfx-glow)*2.2) var(--profile-accent)}}
+.dprofile.vfx-shine .dprofile-glare,.dprofile.vfx-party .dprofile-glare{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.dprofile.vfx-shine .dprofile-glare::after,.dprofile.vfx-party .dprofile-glare::after{content:"";position:absolute;top:-40%;bottom:-40%;width:45%;left:-60%;transform:rotate(18deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,calc(var(--vfx-opacity)*.8)),transparent);animation:vfx-shine var(--vfx-speed) ease-in-out infinite}
+@keyframes vfx-shine{0%,55%{left:-60%}90%,100%{left:130%}}
+.dprofile.vfx-particles::before,.dprofile.vfx-party::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(circle at 18% 82%,var(--profile-accent) 0 3px,transparent 4px),radial-gradient(circle at 72% 68%,#fff 0 2px,transparent 3px),radial-gradient(circle at 44% 90%,var(--profile-accent) 0 2px,transparent 3px),radial-gradient(circle at 88% 30%,#fff 0 2px,transparent 3px);opacity:var(--vfx-opacity);animation:vfx-float var(--vfx-speed) ease-in-out infinite}
+@keyframes vfx-float{0%,100%{transform:translateY(6px)}50%{transform:translateY(-10px)}}
+.dprofile.vfx-matrix .dprofile-banner{background-image:repeating-linear-gradient(180deg,rgba(74,222,128,.35) 0 2px,transparent 2px 14px),linear-gradient(135deg,#022c22,#16a34a,#052e16);animation:vfx-matrix 1.6s linear infinite}
+@keyframes vfx-matrix{from{background-position:0 -28px,0 0}to{background-position:0 28px,0 0}}
+.dprofile[class*="vfx-"] .dprofile-avatar{animation:vfx-ring var(--vfx-speed) ease-in-out infinite}
+@keyframes vfx-ring{0%,100%{filter:drop-shadow(0 0 2px var(--profile-accent))}50%{filter:drop-shadow(0 0 var(--vfx-glow) var(--profile-accent))}}
+.dprofile[class*="vfx-"] .dprofile-displayname{text-shadow:0 0 var(--vfx-glow) var(--profile-accent)}
+.dprofile[class*="vfx-"] .dprofile-buttons button,.dprofile[class*="vfx-"] .dprofile-buttons a{position:relative;overflow:hidden}
+.dprofile[class*="vfx-"] .dprofile-buttons button::after,.dprofile[class*="vfx-"] .dprofile-buttons a::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%);animation:vfx-shimmer var(--vfx-speed) ease-in-out infinite}
+@keyframes vfx-shimmer{0%,60%{transform:translateX(-120%)}95%,100%{transform:translateX(120%)}}
+@media (prefers-reduced-motion: reduce){.dprofile[class*="vfx-"],.dprofile[class*="vfx-"] *{animation:none!important}}

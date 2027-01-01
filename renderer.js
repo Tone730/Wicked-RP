@@ -2936,11 +2936,116 @@ async function initEnhance(){
       const url=URL.createObjectURL(f);
       const b=document.createElement('button');b.className='btn btn-outline';
       b.textContent='🔊 '+f.name.replace(/\.[a-z0-9]+$/i,'').replace(/[-_]+/g,' ').slice(0,40);
-      b.addEventListener('click',()=>{const a=new Audio(url);
+      b.addEventListener('click',async()=>{const a=new Audio(url);
         a.volume=Math.min(1,Math.max(0,(Number($('enh-sound-volume')?.value)||80)/100));
+        const sink=$('enh-sound-output')?.value;
+        if(sink&&typeof a.setSinkId==='function'){try{await a.setSinkId(sink);}catch(e){showToast('Output routing failed: '+e.message,'error');}}
         soundPlayers.push(a);a.play().catch(err=>showToast('Could not play: '+err.message,'error'));});
       grid.appendChild(b);});
     if(grid.children.length)showToast(grid.children.length+' sound(s) loaded — click to play on this PC.','success');});
+
+  // ---- Harvest round 3 builders (coding / watch / lastfm / activity / stats) ----
+  $('btn-more-coding')?.addEventListener('click',()=>moreApply('coding',
+    {title:$('enh-code-title').value.trim(),hideFile:$('enh-code-hide-file')?.checked,
+     hideWorkspace:$('enh-code-hide-ws')?.checked},'Coding presence'));
+  $('btn-more-watch')?.addEventListener('click',()=>moreApply('watch',
+    {title:$('enh-watch-title').value.trim(),kind:$('enh-watch-kind').value,
+     season:$('enh-watch-season').value,episode:$('enh-watch-episode').value,
+     progressPct:$('enh-watch-progress').value,minimal:$('enh-watch-minimal')?.checked},'Watching presence'));
+  $('btn-more-lastfm')?.addEventListener('click',()=>moreApply('lastfm',
+    {username:$('enh-lastfm-user').value.trim(),artist:$('enh-lastfm-artist').value.trim(),
+     title:$('enh-lastfm-title').value.trim()},'Last.fm card'));
+  $('btn-more-activity')?.addEventListener('click',()=>moreApply('activity',
+    {app:$('enh-act-app').value.trim(),title:$('enh-act-title').value.trim(),
+     idleMinutes:Number($('enh-act-idle').value)||0,witty:$('enh-act-witty')?.checked,
+     seed:Date.now()},'App activity'));
+  const copyStats=async fmt=>{const r=await wickedRP.statsExport(fmt);
+    try{await navigator.clipboard.writeText(r.text);
+      showToast(`Stats copied (${r.summary.count} entries, ${r.summary.totalMinutes} min).`,'success');}
+    catch(e){showToast('Copy failed: '+e.message,'error');}};
+  $('btn-stats-csv')?.addEventListener('click',()=>copyStats('csv'));
+  $('btn-stats-json')?.addEventListener('click',()=>copyStats('json'));
+  // ---- Soundboard -> Discord via virtual cable output picker ----
+  const guideOl=(id,items)=>{const el=$(id);if(el)el.innerHTML=(items||[]).map(x=>`<li>${escapeHtml(x)}</li>`).join('');};
+  guideOl('enh-sound-guide',enhanceData.soundGuide);guideOl('enh-mic-guide',enhanceData.micGuide);
+  const refreshSoundOutputs=async()=>{
+    const sel=$('enh-sound-output'),out=$('enh-sound-route');if(!sel)return;
+    let devices=[];
+    try{devices=await navigator.mediaDevices.enumerateDevices();}catch(e){}
+    const saved=localStorage.getItem('wicked-sound-output')||'';
+    const sinkOk=typeof HTMLMediaElement!=='undefined'&&'setSinkId' in HTMLMediaElement.prototype;
+    const route=await wickedRP.soundboardRoute({devices:devices.map(d=>({kind:d.kind,deviceId:d.deviceId,label:d.label})),savedId:saved,sinkOk});
+    sel.innerHTML='<option value="">Default output (this PC only)</option>';
+    devices.filter(d=>d.kind==='audiooutput').forEach(d=>{
+      const o=document.createElement('option');o.value=d.deviceId;
+      o.textContent=(/vb-audio|cable|voicemeeter|virtual/i.test(d.label)?'🎧 ':'🔊 ')+(d.label||'Audio output');
+      sel.appendChild(o);});
+    if(route.picked&&route.picked.virtual)sel.value=route.picked.deviceId;
+    else if(saved)sel.value=saved;
+    if(out)out.textContent=(route.ready?'✅ ':'ℹ️ ')+route.message;};
+  $('btn-sound-refresh')?.addEventListener('click',refreshSoundOutputs);
+  $('enh-sound-output')?.addEventListener('change',e=>{
+    localStorage.setItem('wicked-sound-output',e.target.value);refreshSoundOutputs();});
+  refreshSoundOutputs();
+  // ---- Profile Customization Studio + VFX ----
+  const prof=enhanceData.profile||{};let pickedGradient=(prof.gradients||[])[0];
+  const gradBox=$('enh-profile-gradients');
+  if(gradBox)(prof.gradients||[]).forEach(g=>{const b=document.createElement('button');
+    b.className='btn btn-outline';b.textContent=g.name;b.style.background=g.css;b.style.color='#fff';
+    b.addEventListener('click',()=>{pickedGradient=g;
+      if($('enh-profile-accent'))$('enh-profile-accent').value=g.accent;applyProfileStudio();});
+    gradBox.appendChild(b);});
+  const fillSelect=(id,items)=>{const el=$(id);if(el)el.innerHTML=(items||[]).map(x=>`<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');};
+  fillSelect('enh-profile-frame',prof.frames);fillSelect('enh-profile-namestyle',prof.nameStyles);
+  fillSelect('enh-vfx-mode',prof.vfxModes);
+  if($('enh-vfx-mode'))$('enh-vfx-mode').value='party';
+  const bioBox=$('enh-profile-bios');
+  if(bioBox)(prof.bios||[]).forEach(bio=>{const b=document.createElement('button');
+    b.className='btn btn-outline';b.textContent=bio.name;
+    b.addEventListener('click',async()=>{const r=await wickedRP.profilePack({bioId:bio.id,
+      vars:{server:'WickzLeakz',project:'Wicked RP',shop:'Wicked Shop',game:'the grind',name:$('enh-profile-name').value||'John'}});
+      if($('enh-profile-bio'))$('enh-profile-bio').value=r.bio||'';applyProfileStudio();});
+    bioBox.appendChild(b);});
+  const statusBox=$('enh-profile-statuses');
+  if(statusBox)(prof.statusPacks||[]).forEach(pack=>{(pack.statuses||[]).forEach(st=>{
+    const b=document.createElement('button');b.className='btn btn-outline';b.textContent=st;
+    b.addEventListener('click',()=>{writeForm({type:4,state:st});updatePreview(readForm(),rpcConnected);
+      showView('presence');showToast('Status loaded — Apply Presence.','info');});
+    statusBox.appendChild(b);});});
+  async function currentPack(){return wickedRP.profilePack({
+    name:$('enh-profile-name')?.value||'',gradient:pickedGradient?.id,
+    accent:$('enh-profile-accent')?.value,frame:$('enh-profile-frame')?.value,
+    nameStyle:$('enh-profile-namestyle')?.value,bio:$('enh-profile-bio')?.value||'',
+    vfxMode:$('enh-vfx-mode')?.value||'party',
+    vfxIntensity:(Number($('enh-vfx-intensity')?.value)||100)/100});}
+  async function applyProfileStudio(){
+    const r=await currentPack();const pack=r.pack;const card=document.getElementById('discord-profile-card');
+    if(card){const banner=card.querySelector('.dprofile-banner');
+      if(banner)banner.style.background=pack.gradientCss;
+      card.style.setProperty('--profile-accent',pack.accent);
+      const avatar=card.querySelector('.dprofile-avatar');
+      if(avatar)avatar.style.boxShadow=pack.frameCss;
+      card.className=card.className.replace(/\bvfx-\S+/g,'').trim();
+      if(pack.vfx.className)card.classList.add(pack.vfx.className);
+      Object.entries(pack.vfx.vars).forEach(([k,v])=>card.style.setProperty(k,v));
+      const dn=document.getElementById('dprofile-displayname');
+      if(dn&&pack.styledName)dn.textContent=pack.styledName;}
+    const out=$('enh-profile-result');
+    if(out)out.textContent=`${pack.styledName||'Profile'} · ${pack.gradient} · frame ${pack.frame} · VFX ${pack.vfx.mode} — live on the 3D preview.`;
+    return pack;}
+  $('btn-profile-apply')?.addEventListener('click',async()=>{await applyProfileStudio();
+    showView('presence');showToast('Profile style + VFX applied to the live preview.','success');});
+  $('enh-vfx-mode')?.addEventListener('change',applyProfileStudio);
+  $('enh-vfx-intensity')?.addEventListener('input',applyProfileStudio);
+  $('enh-profile-frame')?.addEventListener('change',applyProfileStudio);
+  $('enh-profile-accent')?.addEventListener('input',applyProfileStudio);
+  const copyText=async(text,label)=>{try{await navigator.clipboard.writeText(text);
+    showToast(label+' copied.','success');}catch(e){showToast('Copy failed: '+e.message,'error');}};
+  $('btn-profile-copy-pack')?.addEventListener('click',async()=>{
+    const pack=await applyProfileStudio();copyText(JSON.stringify(pack,null,2),'Profile pack');});
+  $('btn-profile-copy-bio')?.addEventListener('click',()=>copyText($('enh-profile-bio').value,'Bio'));
+  $('btn-profile-copy-name')?.addEventListener('click',async()=>{
+    const pack=await applyProfileStudio();copyText(pack.styledName,'Styled name');});
   $('btn-webhook-test')?.addEventListener('click',async()=>{await saveEnhance();const r=await wickedRP.testWebhook();showToast(r.success?'Webhook sent.':'Webhook failed: '+(r.error||r.status),r.success?'success':'error');});
   $('btn-save-enhance')?.addEventListener('click',saveEnhance);
   try{const pl=await wickedRP.listPlugins();const dir=$('enh-plugins-dir');if(dir)dir.textContent='Plugins folder: '+(pl.dir||'');
