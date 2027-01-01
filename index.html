@@ -1151,6 +1151,35 @@
               <input type="number" id="enh-act-idle" placeholder="Idle min" min="0" style="width:90px">
               <label style="align-self:center"><input type="checkbox" id="enh-act-witty"> Witty line</label>
               <button class="btn btn-outline" id="btn-more-activity">Build</button></div>
+            <label class="field-label" style="margin-top:12px">🔴 LIVE stream presence (Twitch/YouTube/Kick)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="enh-live-platform"><option>Twitch</option><option>YouTube</option><option>Kick</option></select>
+              <input type="text" id="enh-live-channel" placeholder="Channel name" style="flex:1;min-width:120px">
+              <input type="text" id="enh-live-title" placeholder="Stream title" style="flex:2;min-width:160px">
+              <input type="text" id="enh-live-url" placeholder="https://twitch.tv/you" style="flex:2;min-width:160px">
+              <button class="btn btn-outline" id="btn-more-live">Build</button></div>
+            <p class="field-hint">Twitch/YouTube use Discord's Streaming type. Kick builds as a 🔴 LIVE card + Watch pill (Discord only allows Twitch/YouTube streaming URLs).</p>
+            <label class="field-label" style="margin-top:12px">🎯 Focus / 📅 Calendar / 🎮 Game / 🌡️ Weather</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input type="text" id="enh-focus-task" placeholder="Focus task" style="flex:2;min-width:140px">
+              <button class="btn btn-outline" id="btn-more-focus">🎯 Focus 25m</button>
+              <button class="btn btn-outline" id="btn-more-break">☕ Break 5m</button>
+              <input type="text" id="enh-cal-title" placeholder="Event title" style="flex:2;min-width:140px">
+              <input type="number" id="enh-cal-mins" placeholder="Starts in (min)" min="0" style="width:130px">
+              <button class="btn btn-outline" id="btn-more-calendar">📅 Event</button></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <input type="text" id="enh-game-name" placeholder="Game" style="flex:1;min-width:110px">
+              <input type="text" id="enh-game-mode" placeholder="Mode / map / rank" style="flex:2;min-width:150px">
+              <button class="btn btn-outline" id="btn-more-game">🎮 Game Session</button>
+              <input type="text" id="enh-weather-city" placeholder="City" style="flex:1;min-width:110px">
+              <input type="number" id="enh-weather-temp" placeholder="°F" style="width:80px">
+              <input type="text" id="enh-weather-cond" placeholder="Sunny / Rain…" style="flex:1;min-width:110px">
+              <button class="btn btn-outline" id="btn-more-weather">🌡️ Weather</button></div>
+            <label class="field-label" style="margin-top:12px">📦 Profile pack + 🌐 browser-media import</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-outline" id="btn-pack-export">📦 Copy Profile Pack (JSON)</button>
+              <button class="btn btn-outline" id="btn-pack-import">📥 Import Profile Pack</button>
+              <button class="btn btn-outline" id="btn-browser-import">🌐 Import Browser Media JSON</button></div>
+            <textarea id="enh-pack-text" rows="3" style="width:100%;margin-top:8px" placeholder='Paste a profile pack, or browser-media JSON like {"service":"YouTube Music","title":"Song","artist":"Artist","url":"https://…"} — incognito/private payloads build no presence.'></textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
               <button class="btn btn-outline" id="btn-stats-csv">📊 Copy Presence Stats (CSV)</button>
               <button class="btn btn-outline" id="btn-stats-json">📊 Copy Stats (JSON)</button>

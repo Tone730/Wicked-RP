@@ -28,6 +28,7 @@ const harvest = require('./lib/harvest');
 const nowPlaying = require('./lib/nowplaying');
 const harvest2 = require('./lib/harvest2');
 const harvest3 = require('./lib/harvest3');
+const harvest4 = require('./lib/harvest4');
 const soundboard = require('./lib/soundboard');
 const profileCustom = require('./lib/profile-custom');
 const vfx = require('./lib/vfx');
@@ -1966,6 +1967,8 @@ ipcMain.handle('import-profiles', async (event, data) => {
 ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY,cssPresets:harvest2.CSS_PRESETS,factoryPresets:harvest2.factoryPresets(DEFAULT_DISCORD_APP_ID,enhancements.savedAppIds||''),soundExts:harvest2.SOUND_EXTS,soundGuide:soundboard.DISCORD_GUIDE,micGuide:soundboard.MIC_PASSTHROUGH_GUIDE,profile:{gradients:profileCustom.GRADIENTS,frames:profileCustom.FRAMES,nameStyles:profileCustom.NAME_STYLES,bios:profileCustom.BIO_TEMPLATES,statusPacks:profileCustom.STATUS_PACKS,vfxModes:vfx.VFX_MODES},more:{quick:more.QUICK_STATUSES,seasonal:more.seasonalPreset()}}));
 ipcMain.handle('soundboard-route',async(event,opts={})=>soundboard.routeStatus(opts||{}));
 ipcMain.handle('stats-export',async(event,format)=>{const history=store.get('presenceHistory',[]);return{success:true,text:format==='json'?harvest3.statsJson(history):harvest3.statsCsv(history),summary:harvest3.statsSummary(history)};});
+ipcMain.handle('profile-pack-export',async()=>({success:true,pack:harvest4.exportProfilePack({profiles:store.get('profiles',[]),activeProfile:store.get('activeProfile',null)})}));
+ipcMain.handle('profile-pack-import',async(event,text)=>{const r=harvest4.importProfilePack(text);if(!r.ok)return{success:false,error:r.error};const merged=core.dedupeProfiles([...store.get('profiles',[]),...r.profiles]);store.set('profiles',merged);if(r.activeProfile)store.set('activeProfile',r.activeProfile);return{success:true,imported:r.profiles.length,name:r.name};});
 ipcMain.handle('profile-pack',async(event,opts={})=>({success:true,pack:{...profileCustom.profilePack(opts||{}),vfx:vfx.vfxVars((opts&&opts.vfxMode)||'glow',(opts&&opts.vfxIntensity)||1)},bio:opts&&opts.bioId?profileCustom.bioText(opts.bioId,opts.vars||{}):undefined,styledName:profileCustom.styleText((opts&&opts.name)||'',(opts&&opts.nameStyle)||'plain')}));
 ipcMain.handle('lint-presence',async(event,activity)=>more.lintPresence(activity||{}));
 ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
@@ -1978,7 +1981,7 @@ ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
   const r=music.parseMusicLink(o.url,o);
   return r?{success:true,activity:r.activity,shareText:r.shareText,service:r.service}
           :{success:false,error:'Paste a YouTube, YouTube Music, Spotify, or SoundCloud link.'};}
- const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o)};
+ const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o),live:o=>harvest4.livePresence(o),focus:o=>harvest4.focusPresence(o),calendar:o=>harvest4.calendarPresence(o),game:o=>harvest4.gameSessionPresence(o),weather:o=>harvest4.weatherPresence(o),browserImport:o=>harvest4.browserMediaImport(o.payload??o)};
  const fn=tools[action];if(!fn)return{success:false,error:'Unknown tool'};const activity=fn(opts||{});
  return activity?{success:true,activity}:{success:false,error:'Could not build that presence — check the link.'};});
 ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};
