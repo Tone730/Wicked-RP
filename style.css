@@ -2358,3 +2358,36 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!
 .badge{border-radius:999px;font-weight:700}
 .section-title{letter-spacing:.02em}
 .preview-panel img{border-radius:16px}
+
+/* ===== Live 3D profile preview ===== */
+.preview-3d-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:-10px 0 14px;font-size:12.5px;color:var(--text-muted)}
+.preview-3d-controls select{background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:5px 8px}
+.preview-3d-scene{perspective:1100px;perspective-origin:50% 40%}
+.preview-3d-scene .dprofile{position:relative;transform-style:preserve-3d;transition:transform .18s ease-out,box-shadow .18s ease-out;will-change:transform}
+.preview-3d-scene.tilting .dprofile{transition:transform .05s linear,box-shadow .05s linear}
+.preview-3d-scene .dprofile-banner{transform:translateZ(18px)}
+.preview-3d-scene .dprofile-avatar{transform:translateZ(46px)}
+.preview-3d-scene .dprofile-username{transform:translateZ(34px)}
+.preview-3d-scene .dprofile-activitywrap{transform:translateZ(28px)}
+.preview-3d-scene .dprofile-imagebox{transform:translateZ(38px)}
+.preview-3d-scene .preview-btn{transform:translateZ(22px);display:inline-block}
+.dprofile-glare{position:absolute;inset:0;pointer-events:none;z-index:5;border-radius:10px;opacity:0;transition:opacity .2s;background:radial-gradient(circle at var(--glare-x,50%) var(--glare-y,50%),rgba(255,255,255,.22),rgba(255,255,255,0) 55%)}
+.preview-3d-scene.tilting .dprofile-glare{opacity:1}
+.preview-progress{height:6px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:14px;overflow:hidden}
+#preview-progress-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#5865f2,#eb459e);transition:width 1s linear}
+.preview-compact{display:flex;gap:10px;align-items:center;background:#2b2d31;border-radius:10px;padding:10px 12px;margin-top:14px}
+.preview-compact[hidden]{display:none}
+.preview-compact-avatar{position:relative;width:36px;height:36px;border-radius:50%;background:#5865f2;flex-shrink:0}
+.preview-compact-name{font-weight:700;color:#f2f3f5;font-size:14px}
+.preview-compact-line{color:#b5bac1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.preview-changed{animation:previewFlash .7s ease-out}
+@keyframes previewFlash{0%{background:rgba(88,101,242,.45);border-radius:6px}100%{background:transparent}}
+/* Full live 3D view: panel becomes a big stage, card scales up */
+.preview-panel.preview-full{position:fixed;inset:0;z-index:200;background:radial-gradient(1200px 700px at 50% 30%,rgba(88,101,242,.28),rgba(10,10,16,.96) 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto}
+.preview-panel.preview-full .preview-3d-scene{width:min(520px,92vw)}
+.preview-panel.preview-full .dprofile{font-size:118%}
+.preview-panel.preview-full .quick-timers,.preview-panel.preview-full #preview-3d-hint{display:none}
+@media (prefers-reduced-motion:reduce){
+ .preview-3d-scene .dprofile{transition:none}
+ .preview-changed{animation:none}
+}

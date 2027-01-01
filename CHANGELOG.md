@@ -1,5 +1,6 @@
 # Changelog
 ## 3.7.0
+- Live 3D profile preview: card tilts with your mouse (layered depth — banner/avatar/activity/buttons float at different depths, glare + moving shadow), drag to spin further, auto-rotate toggle (off by default), ⛶ Full view stage (Esc exits), Profile/Member-list/DM-header view switcher, live song/timer progress bar, changed text flashes so edits are obvious. Respects reduced-motion.
 - Per-app now-playing privacy: allow list (only listed apps show, e.g. Spotify only) or block list (all except listed, e.g. block Chrome), friendly app names from Windows SMTC, empty allow list shows nothing. Paused presence opt-in (⏸ Paused, off by default), exact playback position → Discord progress timer. Synced lyrics line opt-in via LRCLIB (free, no key; only title/artist sent), follows song position, replaces artist line. Asset browser + App ID checker: lists your app's art assets from Discord's public endpoint (no token), click = large image, Shift-click = small; bad App ID gets a plain-English verdict. Harvested ideas (reimplemented, attribution in docs/HARVEST.md): Music Presence per-player lists/paused/position, discord-nowcast lyrics, Android CustomRPC asset browser (its user-token route NOT used — ToS).
 
 ## 3.6.0

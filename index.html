@@ -173,7 +173,19 @@
               </div>
             </div>
 
+            <div class="preview-3d-controls">
+              <label><input type="checkbox" id="preview-3d-toggle" checked> 🧊 Live 3D</label>
+              <label><input type="checkbox" id="preview-spin-toggle"> Auto-rotate</label>
+              <button class="btn btn-sm" id="btn-preview-expand" title="Full live 3D view">⛶ Full view</button>
+              <select id="preview-view-mode" title="Preview as">
+                <option value="profile">Profile popout</option>
+                <option value="member">Member list</option>
+                <option value="dm">DM header</option>
+              </select>
+            </div>
+            <div class="preview-3d-scene" id="preview-3d-scene">
             <div class="dprofile" id="discord-profile-card">
+              <div class="dprofile-glare"></div>
               <div class="dprofile-banner"></div>
               <div class="dprofile-userrow">
                 <div class="dprofile-avatar">
@@ -221,6 +233,16 @@
               </div>
             </div>
 
+            </div>
+            <div class="preview-progress" id="preview-progress" hidden><div id="preview-progress-fill"></div></div>
+            <div class="preview-compact" id="preview-compact" hidden>
+              <div class="preview-compact-avatar"><span class="dprofile-avatar-dot"></span></div>
+              <div class="preview-compact-text">
+                <div class="preview-compact-name" id="preview-compact-name">Your Name</div>
+                <div class="preview-compact-line" id="preview-compact-line"></div>
+              </div>
+            </div>
+            <p class="field-hint" id="preview-3d-hint">Move your mouse over the card — it tilts in 3D and updates live as you type. Drag to spin it further.</p>
             <div class="quick-timers">
               <button class="btn btn-sm" id="btn-timer-now" title="Set Start Time to right now (elapsed counter starts)">⏱ Start Timer Now</button>
               <button class="btn btn-sm" id="btn-timer-clear" title="Clear timestamps">Clear Timer</button>
