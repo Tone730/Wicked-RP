@@ -778,6 +778,10 @@ const els = {
   autoIdleState: document.getElementById('auto-idle-state'),
   autoMediaTemplate: document.getElementById('auto-media-template'),
   autoMediaShareToggle: document.getElementById('auto-media-share-toggle'),
+  autoMediaAppMode: document.getElementById('auto-media-app-mode'),
+  autoMediaAppList: document.getElementById('auto-media-app-list'),
+  autoMediaPausedToggle: document.getElementById('auto-media-paused-toggle'),
+  autoMediaLyricsToggle: document.getElementById('auto-media-lyrics-toggle'),
   autoSchedulerToggle: document.getElementById('auto-scheduler-toggle'),
   autoSchedulerMin: document.getElementById('auto-scheduler-min'),
   autoWeatherToggle: document.getElementById('auto-weather-toggle'),
@@ -1141,6 +1145,15 @@ function renderPreviewElapsed() {
     text = `${formatDuration(now - a.startTimestamp)} elapsed • ${formatDuration(a.endTimestamp - now)} left`;
   }
   el.textContent = text;
+  const bar = document.getElementById('preview-progress');
+  const fill = document.getElementById('preview-progress-fill');
+  if (bar && fill) {
+    if (a.startTimestamp && a.endTimestamp && a.endTimestamp > a.startTimestamp) {
+      bar.hidden = false;
+      const frac = Math.min(1, Math.max(0, (now - a.startTimestamp) / (a.endTimestamp - a.startTimestamp)));
+      fill.style.width = (frac * 100).toFixed(1) + '%';
+    } else bar.hidden = true;
+  }
   // Party size
   const partyEl = document.getElementById('preview-party');
   if (partyEl) {
@@ -1236,6 +1249,28 @@ function updatePreview(activity, connected) {
     const stored = localStorage.getItem('wickedRP.account') || '@wickedmenu';
     acctEl.textContent = stored;
   }
+
+  // Compact member-list / DM views stay live too
+  const compactLine = document.getElementById('preview-compact-line');
+  if (compactLine) {
+    const labels = {0:'Playing',1:'Streaming',2:'Listening to',3:'Watching',4:'',5:'Competing in'};
+    compactLine.textContent = activity.type === 4
+      ? (activity.state || '')
+      : [labels[activity.type], activity.details].filter(Boolean).join(' ');
+    const compactName = document.getElementById('preview-compact-name');
+    if (compactName) compactName.textContent =
+      document.getElementById('dprofile-displayname')?.textContent || 'Your Name';
+  }
+  // Flash what just changed so live edits are obvious
+  [els.previewDetails, els.previewState].forEach((node) => {
+    if (!node) return;
+    const prev = node.dataset.lastText;
+    if (prev !== undefined && prev !== node.textContent) {
+      node.classList.remove('preview-changed'); void node.offsetWidth;
+      node.classList.add('preview-changed');
+    }
+    node.dataset.lastText = node.textContent;
+  });
 
   // Live timer — start ticking immediately
   renderPreviewElapsed();
@@ -2159,6 +2194,10 @@ async function loadAutomations() {
     els.autoIdleState.value = (auto.idleActivity && auto.idleActivity.state) || 'Idle — AFK';
     els.autoMediaTemplate.value = auto.mediaTemplate || '🎵 {title}';
     if (els.autoMediaShareToggle) els.autoMediaShareToggle.checked = !!auto.mediaShareButton;
+    if (els.autoMediaAppMode) els.autoMediaAppMode.value = auto.mediaAppMode || 'all';
+    if (els.autoMediaAppList) els.autoMediaAppList.value = auto.mediaAppList || '';
+    if (els.autoMediaPausedToggle) els.autoMediaPausedToggle.checked = !!auto.mediaShowPaused;
+    if (els.autoMediaLyricsToggle) els.autoMediaLyricsToggle.checked = !!auto.mediaLyrics;
     if (els.autoSchedulerToggle) els.autoSchedulerToggle.checked = !!auto.schedulerEnabled;
     if (els.autoSchedulerMin) els.autoSchedulerMin.value = auto.schedulerIntervalMin || 30;
     if (els.autoWeatherToggle) els.autoWeatherToggle.checked = !!auto.weatherEnabled;
@@ -2230,6 +2269,10 @@ async function saveAutomationsNow() {
     },
     mediaTemplate: els.autoMediaTemplate.value.trim() || '🎵 {title}',
     mediaShareButton: els.autoMediaShareToggle ? els.autoMediaShareToggle.checked : false,
+    mediaAppMode: els.autoMediaAppMode ? els.autoMediaAppMode.value : 'all',
+    mediaAppList: els.autoMediaAppList ? els.autoMediaAppList.value.trim() : '',
+    mediaShowPaused: els.autoMediaPausedToggle ? els.autoMediaPausedToggle.checked : false,
+    mediaLyrics: els.autoMediaLyricsToggle ? els.autoMediaLyricsToggle.checked : false,
     schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
     schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
     scheduleEnabled: els.autoSchedTimeToggle ? els.autoSchedTimeToggle.checked : false,
@@ -2298,7 +2341,7 @@ function initAutomations() {
         const track = await wickedRP.getNowPlaying();
         const result = document.getElementById('media-test-result');
         if (track) {
-          result.textContent = `♪ Now playing: ${track.title} — ${track.artist}${track.album ? ' (' + track.album + ')' : ''}`;
+          result.textContent = `♪ ${track.playbackStatus === 5 ? 'Paused' : 'Now playing'}: ${track.title} — ${track.artist}${track.album ? ' (' + track.album + ')' : ''}${track.app ? ' · via ' + track.app : ''}`;
           result.style.color = 'var(--success)';
         } else {
           result.textContent = 'Nothing playing right now (or your Windows version does not support detection).';
@@ -2807,6 +2850,18 @@ async function initEnhance(){
    catch(e){showToast('Copy failed: '+e.message,'error');}});
   $('btn-lint')?.addEventListener('click',async()=>{const r=await wickedRP.lintPresence(readForm());
     $('enh-lint-result').textContent=`Score ${r.score}/100 (${r.grade})`+(r.issues.length?' — '+r.issues.join(' '):' — perfect card.');});
+  $('btn-browse-assets')?.addEventListener('click',async()=>{
+    const out=$('enh-asset-result'),grid=$('enh-asset-grid');
+    out.textContent='Asking Discord…';grid.innerHTML='';
+    const r=await wickedRP.browseAssets($('enh-asset-appid').value.trim());
+    out.textContent=r.message||r.error||'Done.';
+    (r.assets||[]).forEach(a=>{const b=document.createElement('button');b.type='button';b.className='btn btn-outline';
+      b.title=a.name+' — click: large image, Shift-click: small image';
+      b.innerHTML=`<img src="${escapeHtml(a.url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px;display:block;margin:0 auto 4px">${escapeHtml(a.name.slice(0,24))}`;
+      b.addEventListener('click',e=>{const field=e.shiftKey?els.fieldSmallImage:els.fieldLargeImage;
+        field.value=a.name;updatePreview(readForm(),rpcConnected);showView('presence');
+        showToast(`Asset "${a.name}" set as ${e.shiftKey?'small':'large'} image — Apply Presence.`,'success');});
+      grid.appendChild(b);});});
   const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};
   refreshClips();
   const animatedOk=u=>/^https:\/\/.+\.(gif|webp|avif)(\?|$)/i.test(u);
@@ -2914,3 +2969,77 @@ try {
     showToast('Account names resynced from Discord.','success');}
    catch(e){showToast('Resync failed: '+e.message,'error');}
    resyncBtn.disabled=false;resyncBtn.textContent='↻ Resync account names';});})();
+
+// ===== Live 3D preview: tilt, drag-spin, auto-rotate, full view =====
+(function(){
+  const scene=document.getElementById('preview-3d-scene');
+  const card=document.getElementById('discord-profile-card');
+  const toggle=document.getElementById('preview-3d-toggle');
+  const spin=document.getElementById('preview-spin-toggle');
+  const expand=document.getElementById('btn-preview-expand');
+  const viewMode=document.getElementById('preview-view-mode');
+  const compact=document.getElementById('preview-compact');
+  if(!scene||!card)return;
+  const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduced&&toggle)toggle.checked=false;
+  let dragging=false,dragX=0,dragY=0,baseY=0,baseX=0,spinAngle=0,spinTimer=null;
+  function apply(rx,ry,glareX,glareY){
+    card.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`;
+    card.style.boxShadow=`${-ry*1.4}px ${18+rx}px 44px rgba(0,0,0,.55)`;
+    card.style.setProperty('--glare-x',glareX+'%');
+    card.style.setProperty('--glare-y',glareY+'%');
+  }
+  function reset(){scene.classList.remove('tilting');baseX=0;baseY=0;apply(0,0,50,50);}
+  scene.addEventListener('pointermove',e=>{
+    if(!toggle||!toggle.checked)return;
+    const r=scene.getBoundingClientRect();if(!r.width)return;
+    const x=((e.clientX-r.left)/r.width)*2-1;
+    const y=((e.clientY-r.top)/r.height)*2-1;
+    scene.classList.add('tilting');
+    if(dragging){
+      baseY=Math.max(-55,Math.min(55,baseY+(e.clientX-dragX)*0.35));
+      baseX=Math.max(-35,Math.min(35,baseX-(e.clientY-dragY)*0.25));
+      dragX=e.clientX;dragY=e.clientY;
+      apply(baseX,baseY,(x+1)/2*100,(y+1)/2*100);
+    }else{
+      apply(-y*13,x*15,(x+1)/2*100,(y+1)/2*100);
+    }
+  });
+  scene.addEventListener('pointerdown',e=>{dragging=true;dragX=e.clientX;dragY=e.clientY;});
+  window.addEventListener('pointerup',()=>{dragging=false;});
+  scene.addEventListener('pointerleave',()=>{if(!dragging&&!(spin&&spin.checked))reset();});
+  if(toggle)toggle.addEventListener('change',()=>{if(!toggle.checked)reset();});
+  if(spin)spin.addEventListener('change',()=>{
+    clearInterval(spinTimer);spinTimer=null;
+    if(spin.checked&&!reduced){
+      spinTimer=setInterval(()=>{
+        if(dragging||(toggle&&!toggle.checked))return;
+        spinAngle=(spinAngle+1.2)%360;
+        const ry=Math.sin(spinAngle*Math.PI/180)*22;
+        const rx=Math.cos(spinAngle*Math.PI/180)*7;
+        scene.classList.add('tilting');
+        apply(rx,ry,50+ry*1.6,50-rx*2);
+      },50);
+    }else reset();
+  });
+  if(expand)expand.addEventListener('click',()=>{
+    const panel=scene.closest('.preview-panel');if(!panel)return;
+    const full=panel.classList.toggle('preview-full');
+    expand.textContent=full?'✕ Exit full view':'⛶ Full view';
+    if(full)showToast('Full live 3D view — move your mouse, drag to spin, Esc to exit.','info');
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    const panel=scene.closest('.preview-panel');
+    if(panel&&panel.classList.contains('preview-full')){
+      panel.classList.remove('preview-full');
+      if(expand)expand.textContent='⛶ Full view';
+    }
+  });
+  if(viewMode)viewMode.addEventListener('change',()=>{
+    const mode=viewMode.value;
+    if(compact)compact.hidden=(mode==='profile');
+    scene.style.display=(mode==='profile')?'':'none';
+    if(mode!=='profile'&&typeof readForm==='function')updatePreview(readForm(),rpcConnected);
+  });
+})();

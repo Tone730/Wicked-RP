@@ -25,6 +25,7 @@ const mediaPresence = require('./lib/media-presence');
 const more = require('./lib/more');
 const music = require('./lib/music');
 const harvest = require('./lib/harvest');
+const nowPlaying = require('./lib/nowplaying');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -658,6 +659,10 @@ let automations = store.get('automations', {
   mediaDetect: false,
   mediaTemplate: '🎵 {title}',
   mediaShareButton: false, // opt-in: YouTube share pills on detected now-playing
+  mediaAppMode: 'all',        // all | allow (only listed apps) | block (all but listed)
+  mediaAppList: '',           // one app per line/comma: Spotify, Chrome, VLC...
+  mediaShowPaused: false,     // opt-in: keep presence when paused (⏸ Paused)
+  mediaLyrics: false,         // opt-in: synced lyrics line via LRCLIB (free, no key)
   mediaUseStateArtist: true,
   schedulerEnabled: false,    // rotate through profiles on an interval
   schedulerIntervalMin: 30,
@@ -682,6 +687,7 @@ let automations = store.get('automations', {
   pomodoro: { workMin: 25, breakMin: 5, cycles: 4 }, // focus timer config
 });
 
+automations = { mediaAppMode: 'all', mediaAppList: '', mediaShowPaused: false, mediaLyrics: false, ...automations };
 let schedulerState = { index: 0, lastRotate: 0, primed:false };
 let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
 let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
@@ -718,27 +724,36 @@ function buildRuleActivity(rule) {
   };
 }
 
-function buildMediaActivity(track) {
-  const tpl = automations.mediaTemplate || '🎵 {title}';
-  const details = tpl
-    .replace(/\{title\}/g, track.title || '')
-    .replace(/\{artist\}/g, track.artist || '')
-    .replace(/\{album\}/g, track.album || '')
-    .slice(0, 128);
-  const act = {
-    details,
-    state: automations.mediaUseStateArtist && !tpl.includes('{artist}') ? (track.artist || '').slice(0, 128) : '',
-    type: 2, // LISTENING TO
-  };
-  // Discord can't play audio in a profile; pills open the song on YouTube.
-  if (automations.mediaShareButton) act.buttons = music.nowPlayingShareButtons(track);
-  return act;
+function buildMediaActivity(track, lyricsLine = '') {
+  return nowPlaying.buildNowPlayingActivity(track, {
+    template: automations.mediaTemplate,
+    useStateArtist: automations.mediaUseStateArtist,
+    shareButton: automations.mediaShareButton,
+    lyricsLine,
+  });
+}
+
+// Synced lyrics via LRCLIB (free, no key) — opt-in only, cached per track.
+let lyricsCache = { key: null, lines: [], fetchedAt: 0 };
+async function fetchLyrics(track) {
+  const key = `${track.title}|${track.artist}`;
+  if (lyricsCache.key === key) return lyricsCache.lines;
+  lyricsCache = { key, lines: [], fetchedAt: Date.now() };
+  for (const url of nowPlaying.lyricsUrls(track)) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Wicked-RP (Discord Rich Presence)' }, signal: AbortSignal.timeout(6000) });
+      if (!r.ok) continue;
+      const lines = nowPlaying.parseLyricsResponse(await r.json());
+      if (lines.length) { lyricsCache.lines = lines; break; }
+    } catch (e) { /* offline: presence works without lyrics */ }
+  }
+  return lyricsCache.lines;
 }
 
 // Keyless Windows now-playing via SMTC (System Media Transport Controls).
 // Reads whatever is playing: Spotify, browsers, YouTube in Chrome, etc. No API keys.
-async function getNowPlaying() {
-  if (process.platform !== 'win32' || smtcUnavailable) return null;
+async function getNowPlayingSessions() {
+  if (process.platform !== 'win32' || smtcUnavailable) return [];
   const ps = `
     Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
     $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
@@ -750,32 +765,53 @@ async function getNowPlaying() {
     }
     try {
       $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-      $s = $mgr.GetCurrentSession()
-      if ($s) {
-        $props = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-        Write-Output ("OK|" + $props.Title + "|" + $props.Artist + "|" + $props.Album)
-      } else { Write-Output "NONE|" }
+      $out = @()
+      foreach ($s in $mgr.GetSessions()) {
+        try {
+          $props = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+          $info = $s.GetPlaybackInfo()
+          $tl = $s.GetTimelineProperties()
+          $out += [pscustomobject]@{
+            title = [string]$props.Title; artist = [string]$props.Artist; album = [string]$props.Album
+            sourceAppId = [string]$s.SourceAppUserModelId
+            playbackStatus = [int]$info.PlaybackStatus
+            positionSec = [double]$tl.Position.TotalSeconds
+            durationSec = [double]$tl.EndTime.TotalSeconds
+          }
+        } catch { }
+      }
+      Write-Output ("OKJSON|" + (ConvertTo-Json -Compress -InputObject @($out)))
     } catch { Write-Output ("ERR|" + $_.Exception.Message) }
   `;
   const encoded = Buffer.from(ps, 'utf16le').toString('base64');
   try {
     const { stdout } = await execAsync(`powershell -NoProfile -EncodedCommand ${encoded}`, { encoding: 'utf8', windowsHide: true, timeout: 8000 });
-    const line = (stdout || '').split('\n').find((l) => l.startsWith('OK|') || l.startsWith('NONE|') || l.startsWith('ERR|'));
-    if (!line) return null;
-    if (line.startsWith('ERR|')) {
-      log.warn('SMTC error:', line.slice(4).trim());
-      return null;
-    }
-    if (line.startsWith('NONE|')) return null;
-    const [, title = '', artist = '', album = ''] = line.split('|');
-    if (!title.trim()) return null;
-    return { title: title.trim(), artist: artist.trim(), album: album.trim() };
+    const line = (stdout || '').split('\n').find((l) => l.startsWith('OKJSON|') || l.startsWith('ERR|'));
+    if (!line) return [];
+    if (line.startsWith('ERR|')) { log.warn('SMTC error:', line.slice(4).trim()); return []; }
+    const parsed = JSON.parse(line.slice(7) || '[]');
+    return (Array.isArray(parsed) ? parsed : [parsed])
+      .filter((t) => t && String(t.title || '').trim())
+      .map((t) => ({ title: String(t.title).trim(), artist: String(t.artist || '').trim(),
+        album: String(t.album || '').trim(), sourceAppId: String(t.sourceAppId || ''),
+        app: nowPlaying.friendlyApp(t.sourceAppId),
+        playbackStatus: Number(t.playbackStatus) || 0,
+        positionSec: Math.max(0, Number(t.positionSec) || 0),
+        durationSec: Math.max(0, Number(t.durationSec) || 0) }));
   } catch (e) {
-    // WinRT not available (rare) — disable to avoid log spam
     smtcUnavailable = true;
     log.warn('Now-playing detection unavailable:', e.message);
-    return null;
+    return [];
   }
+}
+
+// Picks the session the user's allow/block list + paused setting allow.
+async function getNowPlaying() {
+  const sessions = await getNowPlayingSessions();
+  return nowPlaying.pickSession(sessions, {
+    mode: automations.mediaAppMode, list: automations.mediaAppList,
+    showPaused: automations.mediaShowPaused,
+  });
 }
 
 // ---- Active App detection (keyless): what app/window is the user using? ----
@@ -1156,13 +1192,18 @@ async function automationTick() {
     // ---- MEDIA NOW-PLAYING --------------------------------------------
     if (a.mediaDetect && automationState.mode !== 'game') {
       const track = await getNowPlaying();
-      if (track && `${track.title}|${track.artist}` !== automationState.mediaTrackKey) {
+      let lyricsLine = '';
+      if (track && a.mediaLyrics && nowPlaying.playbackState(track) === 'playing') {
+        lyricsLine = nowPlaying.lyricAt(await fetchLyrics(track), track.positionSec);
+      }
+      const mediaKey = track ? `${nowPlaying.trackKey(track)}|${lyricsLine}` : null;
+      if (track && mediaKey !== automationState.mediaTrackKey) {
         if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
-        automationState.mediaTrackKey = `${track.title}|${track.artist}`;
+        automationState.mediaTrackKey = mediaKey;
         automationState.mode = 'media';
-        setActivity(buildMediaActivity(track));
-        log.info(`Automation: now playing — ${track.title} by ${track.artist}`);
-        broadcast('automation-status', { mode: 'media', track });
+        setActivity(buildMediaActivity(track, lyricsLine));
+        log.info(`Automation: now playing — ${track.title} by ${track.artist} (${track.app || 'unknown app'})`);
+        broadcast('automation-status', { mode: 'media', track, lyricsLine });
       } else if (!track && automationState.mode === 'media') {
         automationState.mode = 'manual';
         automationState.mediaTrackKey = null;
@@ -1875,6 +1916,15 @@ ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!
  const css=features.sanitizeCss(data.customCss??enhancements.customCss); if(!css.ok)return{success:false,error:css.error};
  enhancements={...enhancements,...data,customCss:css.css,animatedRotationMin:core.clamp(Number(data.animatedRotationMin)||5,1,1440),hotkeys:{...enhancements.hotkeys,...(data.hotkeys||{})}};
  saveEnhancements(); fireWebhook('enhancements.saved',{animatedRotationEnabled:enhancements.animatedRotationEnabled}); return{success:true,enhancements};});
+ipcMain.handle('browse-assets',async(event,appId)=>{
+ const id=String(appId||store.get('discordAppId',DEFAULT_DISCORD_APP_ID)).trim();
+ const url=nowPlaying.assetsUrl(id);
+ if(!url)return{success:false,error:'Application ID must be 17–20 digits.'};
+ try{const r=await fetch(url,{signal:AbortSignal.timeout(8000)});
+  const assets=r.ok?nowPlaying.parseAssets(await r.json().catch(()=>null),id):[];
+  const verdict=nowPlaying.appIdVerdict(id,r.status,assets);
+  return{success:verdict.ok,appId:id,assets,message:verdict.message,error:verdict.ok?undefined:verdict.message};}
+ catch(e){return{success:false,appId:id,assets:[],error:'Could not reach Discord: '+e.message};}});
 ipcMain.handle('inspect-media',async(event,filename)=>{const fp=core.safeJoin(MEDIA_DIR,path.basename(String(filename||'')));if(!fp||!fs.existsSync(fp))return{success:false,error:'File not found'};
  const buf=fs.readFileSync(fp);const gif=features.parseGif(buf);return{success:true,name:path.basename(fp),size:buf.length,gif,advice:features.assetAdvice({key:core.mediaKey(filename)})};});
 ipcMain.handle('convert-clip',async(event,opts={})=>{const fp=core.safeJoin(MEDIA_DIR,path.basename(String(opts.filename||'')));if(!fp||!fs.existsSync(fp))return{success:false,error:'Clip not found in Media Manager'};

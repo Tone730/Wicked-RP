@@ -23,3 +23,11 @@ schedules, profile scheduler/rotation, CustomRP config import, presence
 score/lint. This round adds the gaps: GPU temp, eco polling, browser-media
 builder, .crp round-trip, strict validator, widgets (progress bar/clock),
 theme preset CSS vars, schedule priority + source priority helpers.
+- **Music Presence** (ungive/discord-music-presence): per-player
+  allow/block lists, paused-media display, exact playback position —
+  now in Now-Playing settings (allow/block, ⏸ Paused opt-in, progress timer).
+- **discord-nowcast**: synced lyrics line on the profile — opt-in via
+  LRCLIB (free, no key), follows SMTC position.
+- **Android CustomRPC**: asset browser via Discord's public endpoint +
+  App ID checker — Enhance → Asset Manager. Its user-token gateway route
+  is NOT used (against Discord ToS, per its own README).

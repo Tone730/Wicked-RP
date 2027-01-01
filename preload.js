@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('wickedRP', {
   testWebhook: () => ipcRenderer.invoke('test-webhook'),
   lintPresence: (activity) => ipcRenderer.invoke('lint-presence', activity),
   moreTool: (action, opts) => ipcRenderer.invoke('more-tool', { action, opts }),
+  browseAssets: (appId) => ipcRenderer.invoke('browse-assets', appId),
   // Utilities
   openUrl: (url) => ipcRenderer.invoke('open-url', url),
 
