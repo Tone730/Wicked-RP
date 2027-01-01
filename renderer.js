@@ -2965,6 +2965,34 @@ async function initEnhance(){
     catch(e){showToast('Copy failed: '+e.message,'error');}};
   $('btn-stats-csv')?.addEventListener('click',()=>copyStats('csv'));
   $('btn-stats-json')?.addEventListener('click',()=>copyStats('json'));
+  // ---- Harvest round 4 builders (live / focus / calendar / game / weather / packs) ----
+  $('btn-more-live')?.addEventListener('click',()=>moreApply('live',
+    {platform:$('enh-live-platform').value,channel:$('enh-live-channel').value.trim(),
+     title:$('enh-live-title').value.trim(),url:$('enh-live-url').value.trim()},'LIVE presence'));
+  $('btn-more-focus')?.addEventListener('click',()=>moreApply('focus',
+    {task:$('enh-focus-task').value.trim(),minutes:25},'Focus presence'));
+  $('btn-more-break')?.addEventListener('click',()=>moreApply('focus',
+    {breakMode:true,minutes:5},'Break presence'));
+  $('btn-more-calendar')?.addEventListener('click',()=>moreApply('calendar',
+    {title:$('enh-cal-title').value.trim(),
+     startsAt:Date.now()+(Number($('enh-cal-mins').value)||60)*60000},'Event presence'));
+  $('btn-more-game')?.addEventListener('click',()=>moreApply('game',
+    {game:$('enh-game-name').value.trim(),mode:$('enh-game-mode').value.trim()},'Game session'));
+  $('btn-more-weather')?.addEventListener('click',()=>moreApply('weather',
+    {city:$('enh-weather-city').value.trim(),temp:$('enh-weather-temp').value,
+     condition:$('enh-weather-cond').value.trim()},'Weather presence'));
+  $('btn-pack-export')?.addEventListener('click',async()=>{
+    const r=await wickedRP.profilePackExport();
+    $('enh-pack-text').value=JSON.stringify(r.pack,null,2);
+    try{await navigator.clipboard.writeText($('enh-pack-text').value);
+      showToast('Profile pack copied — share the JSON anywhere.','success');}
+    catch(e){showToast('Pack shown below — copy it manually.','info');}});
+  $('btn-pack-import')?.addEventListener('click',async()=>{
+    const r=await wickedRP.profilePackImport($('enh-pack-text').value.trim());
+    showToast(r.success?`Imported ${r.imported} profile(s) from "${r.name}".`:(r.error||'Import failed'),
+      r.success?'success':'error');});
+  $('btn-browser-import')?.addEventListener('click',()=>moreApply('browserImport',
+    {payload:$('enh-pack-text').value.trim()},'Browser media presence'));
   // ---- Soundboard -> Discord via virtual cable output picker ----
   const guideOl=(id,items)=>{const el=$(id);if(el)el.innerHTML=(items||[]).map(x=>`<li>${escapeHtml(x)}</li>`).join('');};
   guideOl('enh-sound-guide',enhanceData.soundGuide);guideOl('enh-mic-guide',enhanceData.micGuide);

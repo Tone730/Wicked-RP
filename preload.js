@@ -83,6 +83,8 @@ contextBridge.exposeInMainWorld('wickedRP', {
   testWebhook: () => ipcRenderer.invoke('test-webhook'),
   lintPresence: (activity) => ipcRenderer.invoke('lint-presence', activity),
   moreTool: (action, opts) => ipcRenderer.invoke('more-tool', { action, opts }),
+  profilePackExport: () => ipcRenderer.invoke('profile-pack-export'),
+  profilePackImport: (text) => ipcRenderer.invoke('profile-pack-import', text),
   soundboardRoute: (opts) => ipcRenderer.invoke('soundboard-route', opts),
   statsExport: (format) => ipcRenderer.invoke('stats-export', format),
   profilePack: (opts) => ipcRenderer.invoke('profile-pack', opts),

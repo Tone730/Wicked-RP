@@ -57,3 +57,12 @@ theme preset CSS vars, schedule priority + source priority helpers.
   Voicemeeter mic passthrough guide. Mic injection / local server NOT used.
 - **Discord Profile Studio**: whole-profile customization + live preview —
   gradient/accent/frame/name-style/bio studio + VFX modes on the 3D card.
+
+- **Harvest round 4 (v3.10.0)**: LIVE stream presence (Twitch/YouTube
+  streaming type; Kick = LIVE card + Watch pill, Discord rejects other
+  streaming URLs) + go-live checklist, focus/Pomodoro + break presence,
+  calendar/event countdown presence, game-session card (mode/map/rank/
+  party/Join pill), weather widget presence, profile-pack export/import
+  JSON (share a whole setup; junk packs rejected plainly), PreMiD-style
+  browser-media payload import by pasting JSON (incognito/private = no
+  presence; no extension, no local server, no user tokens).
