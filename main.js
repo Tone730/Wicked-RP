@@ -34,6 +34,7 @@ const soundboard = require('./lib/soundboard');
 const profileCustom = require('./lib/profile-custom');
 const vfx = require('./lib/vfx');
 const updatesLib = require('./lib/updates');
+const gaps = require('./lib/gaps');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -232,6 +233,13 @@ function startMediaServer() {
       if (pathname === '/api/templates' && req.method==='GET') return sendJson(200,{templates:features.TEMPLATES});
       if (pathname === '/api/stats' && req.method==='GET') return sendJson(200,core.summarizeHistory(store.get('presenceHistory',[])));
       if (pathname === '/api/template/apply' && req.method==='POST') { const body=await readBody(); const t=features.TEMPLATES.find(x=>x.id===body.id); if(!t)return sendJson(404,{success:false,error:'template not found'}); setActivity(t.activity); return sendJson(200,{success:true,applied:t.id}); }
+      if (pathname === '/api/browser-media' && req.method === 'POST') {
+        const body = await readBody();
+        const activity = gaps.browserSyncPresence(body);
+        if (!activity) return sendJson(400, { success: false, error: 'No presence built (incognito/private or empty payload)' });
+        setActivity(activity);
+        return sendJson(200, { success: true, activity });
+      }
       if (pathname === '/api/clear' && req.method === 'POST') {
         clearActivity();
         return sendJson(200, { success: true });
@@ -1723,7 +1731,7 @@ ipcMain.handle('save-settings', async (event, settings={}) => {
   if (settings.startOnBoot !== undefined) { store.set('startOnBoot', !!settings.startOnBoot); app.setLoginItemSettings({ openAtLogin: !!settings.startOnBoot }); }
   for (const k of ['minimizeToTray','autoApply','firstRunCompleted','applyAllAccounts','updateCheckOnOpen','startMinimised']) if(settings[k]!==undefined) store.set(k,!!settings[k]);
   if (settings.theme !== undefined) store.set('theme', String(settings.theme).slice(0,40));
-  if (settings.language !== undefined && ['en','es','fr','de'].includes(settings.language)) store.set('language', settings.language);
+  if (settings.language !== undefined && gaps.LANGUAGES.includes(settings.language)) store.set('language', settings.language);
   if (settings.accentColor !== undefined) store.set('accentColor', /^#[0-9a-f]{6}$/i.test(settings.accentColor||'')?settings.accentColor:null);
   return { success: true };
 });
@@ -2064,7 +2072,35 @@ ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
   const r=music.parseMusicLink(o.url,o);
   return r?{success:true,activity:r.activity,shareText:r.shareText,service:r.service}
           :{success:false,error:'Paste a YouTube, YouTube Music, Spotify, or SoundCloud link.'};}
- const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o),live:o=>harvest4.livePresence(o),focus:o=>harvest4.focusPresence(o),calendar:o=>harvest4.calendarPresence(o),game:o=>harvest4.gameSessionPresence(o),weather:o=>harvest4.weatherPresence(o),browserImport:o=>harvest4.browserMediaImport(o.payload??o),reading:o=>harvest5.readingPresence(o),workout:o=>harvest5.workoutPresence(o),lfg:o=>harvest5.lfgPresence(o),commissions:o=>harvest5.commissionsPresence(o),tournament:o=>harvest5.tournamentPresence(o),mood:o=>harvest5.moodPresence(o),travel:o=>harvest5.travelPresence(o),clock:o=>harvest5.clockPresence(o),creative:o=>harvest5.creativePresence(o),linkbio:o=>harvest5.linkBioPresence(o)};
+ if(action==='lastfmLive'){const url=gaps.lastfmRecentUrl(opts.username,opts.apiKey);
+  if(!url)return{success:false,error:'Enter your Last.fm username + your own free API key (last.fm/api).'};
+  try{const r=await fetch(url,{signal:AbortSignal.timeout(8000)});
+   if(!r.ok)return{success:false,error:'Last.fm said HTTP '+r.status+' — check username/key.'};
+   const parsed=gaps.parseLastfmRecent(await r.json(),opts.username);
+   return parsed?{success:true,activity:parsed.activity}
+    :{success:false,error:'No recent track on that Last.fm account.'};}
+  catch(e){return{success:false,error:'Could not reach Last.fm: '+e.message};}}
+ if(action==='mediaLive'){const kind=String(opts.kind||'plex').toLowerCase();
+  const url=gaps.mediaServerUrl(kind,opts.base);
+  if(!url)return{success:false,error:'Enter your server address like http://192.168.1.5:32400 (Plex) or :8096 (Jellyfin).'};
+  const headers={'Accept':'application/json'};
+  if(kind==='plex'&&opts.token)headers['X-Plex-Token']=String(opts.token).slice(0,256);
+  if(kind==='jellyfin'&&opts.token)headers['X-Emby-Token']=String(opts.token).slice(0,256);
+  if(kind==='trakt'){if(!opts.token)return{success:false,error:'Trakt needs your own client ID.'};
+   headers['trakt-api-version']='2';headers['trakt-api-key']=String(opts.token).slice(0,256);
+   if(opts.accessToken)headers['Authorization']='Bearer '+String(opts.accessToken).slice(0,512);}
+  try{const r=await fetch(url,{headers,signal:AbortSignal.timeout(8000)});
+   if(r.status===204)return{success:false,error:'Nothing playing right now.'};
+   if(!r.ok)return{success:false,error:kind+' said HTTP '+r.status+' — check address/token.'};
+   const json=await r.json().catch(()=>null);
+   const activity=kind==='plex'?gaps.parsePlexSessions(json)
+    :kind==='jellyfin'?gaps.parseJellyfinSessions(json):gaps.parseTraktWatching(json);
+   return activity?{success:true,activity}:{success:false,error:'Nothing playing right now.'};}
+  catch(e){return{success:false,error:'Could not reach your '+kind+' server: '+e.message};}}
+ if(action==='browserSnippet')return{success:true,text:gaps.browserSyncSnippet(MEDIA_PORT,
+  enhancements.apiTokenEnabled?enhancements.apiToken:'')};
+ if(action==='winget')return{success:true,text:gaps.wingetManifest(APP_VERSION)};
+ const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,coding:o=>harvest3.codingPresence(o),watch:o=>harvest3.watchPresence(o),lastfm:o=>harvest3.lastfmPresence(o),activity:o=>harvest3.activityPresence(o),live:o=>harvest4.livePresence(o),focus:o=>harvest4.focusPresence(o),calendar:o=>harvest4.calendarPresence(o),game:o=>harvest4.gameSessionPresence(o),weather:o=>harvest4.weatherPresence(o),browserImport:o=>harvest4.browserMediaImport(o.payload??o),reading:o=>harvest5.readingPresence(o),workout:o=>harvest5.workoutPresence(o),lfg:o=>harvest5.lfgPresence(o),commissions:o=>harvest5.commissionsPresence(o),tournament:o=>harvest5.tournamentPresence(o),mood:o=>harvest5.moodPresence(o),travel:o=>harvest5.travelPresence(o),clock:o=>harvest5.clockPresence(o),creative:o=>harvest5.creativePresence(o),linkbio:o=>harvest5.linkBioPresence(o),obs:o=>gaps.obsLivePresence(o),ics:o=>gaps.icsPresence(o.text||o.payload||'')};
  const fn=tools[action];if(!fn)return{success:false,error:'Unknown tool'};const activity=fn(opts||{});
  return activity?{success:true,activity}:{success:false,error:'Could not build that presence — check the link.'};});
 ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};

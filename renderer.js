@@ -655,6 +655,17 @@ const TRANSLATIONS = {
       competing: 'Wettstreitet',
     },
   },
+  pt:{presence:'Presença',media:'Mídia',profiles:'Perfis',settings:'Configurações',connected:'Conectado ao Discord',disconnected:'Desconectado',connect:'Conectar',disconnect:'Desconectar',applyPresence:'Aplicar presença',clearPresence:'Limpar presença',language:'Idioma',appearance:'Aparência',saveProfile:'Salvar perfil',delete:'Excluir',load:'Carregar'},
+  it:{presence:'Presenza',media:'Media',profiles:'Profili',settings:'Impostazioni',connected:'Connesso a Discord',disconnected:'Disconnesso',connect:'Connetti',disconnect:'Disconnetti',applyPresence:'Applica presenza',clearPresence:'Cancella presenza',language:'Lingua',appearance:'Aspetto',saveProfile:'Salva profilo',delete:'Elimina',load:'Carica'},
+  nl:{presence:'Aanwezigheid',media:'Media',profiles:'Profielen',settings:'Instellingen',connected:'Verbonden met Discord',disconnected:'Niet verbonden',connect:'Verbinden',disconnect:'Verbreken',applyPresence:'Aanwezigheid toepassen',clearPresence:'Aanwezigheid wissen',language:'Taal',appearance:'Uiterlijk',saveProfile:'Profiel opslaan',delete:'Verwijderen',load:'Laden'},
+  pl:{presence:'Obecność',media:'Media',profiles:'Profile',settings:'Ustawienia',connected:'Połączono z Discordem',disconnected:'Rozłączono',connect:'Połącz',disconnect:'Rozłącz',applyPresence:'Zastosuj obecność',clearPresence:'Wyczyść obecność',language:'Język',appearance:'Wygląd',saveProfile:'Zapisz profil',delete:'Usuń',load:'Wczytaj'},
+  ja:{presence:'プレゼンス',media:'メディア',profiles:'プロフィール',settings:'設定',connected:'Discordに接続済み',disconnected:'未接続',connect:'接続',disconnect:'切断',applyPresence:'プレゼンスを適用',clearPresence:'プレゼンスをクリア',language:'言語',appearance:'外観',saveProfile:'プロフィールを保存',delete:'削除',load:'読み込む'},
+  ko:{presence:'상태',media:'미디어',profiles:'프로필',settings:'설정',connected:'Discord에 연결됨',disconnected:'연결 끊김',connect:'연결',disconnect:'연결 해제',applyPresence:'상태 적용',clearPresence:'상태 지우기',language:'언어',appearance:'모양',saveProfile:'프로필 저장',delete:'삭제',load:'불러오기'},
+  zh:{presence:'状态',media:'媒体',profiles:'配置文件',settings:'设置',connected:'已连接 Discord',disconnected:'未连接',connect:'连接',disconnect:'断开',applyPresence:'应用状态',clearPresence:'清除状态',language:'语言',appearance:'外观',saveProfile:'保存配置',delete:'删除',load:'加载'},
+  ru:{presence:'Статус',media:'Медиа',profiles:'Профили',settings:'Настройки',connected:'Подключено к Discord',disconnected:'Отключено',connect:'Подключить',disconnect:'Отключить',applyPresence:'Применить статус',clearPresence:'Очистить статус',language:'Язык',appearance:'Внешний вид',saveProfile:'Сохранить профиль',delete:'Удалить',load:'Загрузить'},
+  tr:{presence:'Durum',media:'Medya',profiles:'Profiller',settings:'Ayarlar',connected:"Discord'a bağlı",disconnected:'Bağlantı yok',connect:'Bağlan',disconnect:'Bağlantıyı kes',applyPresence:'Durumu uygula',clearPresence:'Durumu temizle',language:'Dil',appearance:'Görünüm',saveProfile:'Profili kaydet',delete:'Sil',load:'Yükle'},
+  ar:{presence:'الحالة',media:'الوسائط',profiles:'الملفات',settings:'الإعدادات',connected:'متصل بـ Discord',disconnected:'غير متصل',connect:'اتصال',disconnect:'قطع الاتصال',applyPresence:'تطبيق الحالة',clearPresence:'مسح الحالة',language:'اللغة',appearance:'المظهر',saveProfile:'حفظ الملف',delete:'حذف',load:'تحميل'},
+  hi:{presence:'उपस्थिति',media:'मीडिया',profiles:'प्रोफ़ाइल',settings:'सेटिंग्स',connected:'Discord से जुड़ा है',disconnected:'डिस्कनेक्ट',connect:'कनेक्ट करें',disconnect:'डिस्कनेक्ट करें',applyPresence:'उपस्थिति लागू करें',clearPresence:'उपस्थिति साफ़ करें',language:'भाषा',appearance:'दिखावट',saveProfile:'प्रोफ़ाइल सहेजें',delete:'हटाएं',load:'लोड करें'},
 };
 
 // ---------------------------------------------------------------- i18n state
@@ -2998,6 +3009,39 @@ async function initEnhance(){
       r.success?'success':'error');});
   $('btn-browser-import')?.addEventListener('click',()=>moreApply('browserImport',
     {payload:$('enh-pack-text').value.trim()},'Browser media presence'));
+  // ---- Gaps round: live sync, pack files, snippet/winget copy ----
+  $('btn-lastfm-live')?.addEventListener('click',()=>moreApply('lastfmLive',
+    {username:$('enh-lastfm-user').value.trim(),apiKey:$('enh-lastfm-key').value.trim()},'Last.fm live'));
+  $('btn-media-live')?.addEventListener('click',()=>moreApply('mediaLive',
+    {kind:$('enh-media-kind').value,base:$('enh-media-base').value.trim(),
+     token:$('enh-media-token').value.trim()},'Now watching live'));
+  $('btn-obs-live')?.addEventListener('click',()=>moreApply('obs',
+    {obsRunning:$('enh-obs-running')?.checked,streamActive:$('enh-obs-live')?.checked,
+     scene:$('enh-obs-scene').value.trim(),platform:$('enh-live-platform').value,
+     channel:$('enh-live-channel').value.trim(),title:$('enh-live-title').value.trim(),
+     url:$('enh-live-url').value.trim()},'OBS live card'));
+  $('btn-ics')?.addEventListener('click',()=>moreApply('ics',
+    {text:$('enh-ics-text').value},'Calendar presence'));
+  const copyToolText=async(action,label)=>{const r=await wickedRP.moreTool(action,{});
+    if(!r.success){showToast(r.error||'Failed','error');return;}
+    $('enh-pack-text').value=r.text;
+    try{await navigator.clipboard.writeText(r.text);showToast(label+' copied.','success');}
+    catch(e){showToast(label+' shown in the pack box — copy it manually.','info');}};
+  $('btn-browser-snippet')?.addEventListener('click',()=>copyToolText('browserSnippet','Browser sync snippet'));
+  $('btn-winget')?.addEventListener('click',()=>copyToolText('winget','Winget manifest'));
+  $('btn-pack-download')?.addEventListener('click',async()=>{
+    const r=await wickedRP.profilePackExport();
+    const blob=new Blob([JSON.stringify(r.pack,null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='wicked-rp-profile-pack.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    showToast('Profile pack file downloaded.','success');});
+  $('enh-pack-file')?.addEventListener('change',async e=>{
+    const f=e.target.files&&e.target.files[0];if(!f)return;
+    const text=await f.text();$('enh-pack-text').value=text;
+    const r=await wickedRP.profilePackImport(text);
+    showToast(r.success?`Imported ${r.imported} profile(s) from file.`:(r.error||'Import failed'),
+      r.success?'success':'error');e.target.value='';});
   // ---- Harvest round 5 life cards (reading/workout/lfg/commissions/…) ----
   const h5=()=>({title:$('enh-h5-title').value.trim(),sub:$('enh-h5-sub').value.trim(),
     num:$('enh-h5-num').value,url:$('enh-h5-url').value.trim()});

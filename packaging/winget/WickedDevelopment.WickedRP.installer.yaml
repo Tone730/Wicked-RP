@@ -1,0 +1,17 @@
+# Template — fill InstallerSha256 from the published release installer,
+# then submit to microsoft/winget-pkgs. Regenerate in-app:
+# Enhance -> More Tools -> Copy Winget Manifest.
+PackageIdentifier: WickedDevelopment.WickedRP
+PackageVersion: 3.13.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Tone730/Wicked-RP/releases/download/v3.13.0/Wicked-RP-3.13.0-x64.exe
+    InstallerSha256: REPLACE_WITH_SHA256_OF_INSTALLER
+ManifestType: installer
+ManifestVersion: 1.6.0
