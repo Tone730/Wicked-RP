@@ -22,3 +22,9 @@ test('rpcActivity defaults work out of box + bad fields dropped not fatal',()=>{
  assert.deepEqual(good.party,{id:'wicked-rp',size:[2,4]});assert.equal(good.secrets,undefined);
  assert.equal(c.validateActivity({details:'Streaming',type:1,streamUrl:'https://example.com/live'}).valid,false);
  assert.equal(c.validateActivity({details:'Streaming',type:1,streamUrl:'https://twitch.tv/wick'}).valid,true);});
+test('pill buttons + click urls in rpc payload',()=>{
+ const o=c.rpcActivity({details:'Wicked',state:'Join us',largeImageKey:'https://x.test/a.gif',largeUrl:'https://discord.gg/x',
+  smallImageKey:'https://x.test/b.webp',smallUrl:'https://youtube.com/@x',detailsUrl:'https://example.com',stateUrl:'https://youtube.com/watch?v=1',
+  buttons:[{label:'🤝 Join Server',url:'https://discord.gg/x'},{label:'▶️ YouTube',url:'https://youtube.com/@x'},{label:'extra',url:'https://example.com'}]});
+ assert.equal(o.assets.large_url,'https://discord.gg/x');assert.equal(o.assets.small_url,'https://youtube.com/@x');
+ assert.equal(o.details_url,'https://example.com');assert.equal(o.buttons.length,2);});

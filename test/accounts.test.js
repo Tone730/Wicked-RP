@@ -23,3 +23,27 @@ test('registry dedupes same user id across pipes, label shows pipe',()=>{
  {id:'discordcanary',name:'Discord Canary',connected:true,pipe:2,user:{id:'2',username:'alt',displayName:'Alt'}}];
  const r=a.registry(inst);assert.equal(r.length,2);
  assert.match(r[0].label,/pipe 0/);assert.match(r[1].label,/Alt.*pipe 2/);});
+test('multi-select targets only selected connected accounts',()=>{
+ const inst=[{id:'discord',name:'Discord',connected:true,pipe:0,user:{id:'1',username:'main',displayName:'Main'}},
+  {id:'discordptb',name:'Discord PTB',connected:true,pipe:1,user:{id:'2',username:'alt',displayName:'Alt'}},
+  {id:'discordcanary',name:'Discord Canary',connected:true,pipe:2,user:{id:'3',username:'third',displayName:'Third'}}];
+ assert.deepEqual(a.applyTargets(inst,['discord','discordcanary']),['discord','discordcanary']);
+ assert.deepEqual(a.applyTargets(inst,['discordptb'],true),['discord','discordptb','discordcanary']);
+ assert.deepEqual(a.normalizeSelectedIds(['discord','bogus','discord'],'discordptb'),['discord']);
+ assert.deepEqual(a.toggleSelected(['discord'],'discordptb'),['discord','discordptb']);
+ assert.deepEqual(a.toggleSelected(['discord','discordptb'],'discord'),['discordptb']);});
+test('account sync merges running + real names + duplicates',()=>{
+ const sync=a.accountSync([{id:'discord'},{id:'discordptb'},{id:'discordcanary'}],
+  [{id:'discord',connected:true,pipe:0,user:{id:'1',username:'main',displayName:'Main Name'}},
+   {id:'discordptb',connected:true,pipe:1,user:{id:'2',username:'alt',displayName:'Alt Name'}},
+   {id:'discordcanary',connected:true,pipe:2,user:{id:'1',username:'main',displayName:'Main Name'}}],
+  ['discord','discordptb'],'discord');
+ assert.equal(sync.accounts.length,4);
+ assert.equal(sync.accounts[1].label,'Discord PTB — Alt Name (@alt) · pipe 1');
+ assert.equal(sync.accounts[1].selected,true);assert.equal(sync.accounts[0].primary,true);
+ assert.equal(sync.distinctAccounts,2);assert.deepEqual(sync.duplicates,['discord','discordcanary']);
+ assert.equal(sync.accounts[3].syncState,'not-running');
+ assert.deepEqual(sync.targets,['discord','discordptb']);});
+test('identity change detection for resync',()=>{
+ assert.equal(a.identityChanged({id:'1',username:'a',displayName:'A'},{id:'2',username:'b',displayName:'B'}),true);
+ assert.equal(a.identityChanged({id:'1',username:'a',displayName:'A'},{id:'1',username:'a',displayName:'A'}),false);});
