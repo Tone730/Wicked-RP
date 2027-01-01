@@ -777,6 +777,7 @@ const els = {
   autoIdleDetails: document.getElementById('auto-idle-details'),
   autoIdleState: document.getElementById('auto-idle-state'),
   autoMediaTemplate: document.getElementById('auto-media-template'),
+  autoMediaShareToggle: document.getElementById('auto-media-share-toggle'),
   autoSchedulerToggle: document.getElementById('auto-scheduler-toggle'),
   autoSchedulerMin: document.getElementById('auto-scheduler-min'),
   autoWeatherToggle: document.getElementById('auto-weather-toggle'),
@@ -2157,6 +2158,7 @@ async function loadAutomations() {
     els.autoIdleDetails.value = (auto.idleActivity && auto.idleActivity.details) || 'Away';
     els.autoIdleState.value = (auto.idleActivity && auto.idleActivity.state) || 'Idle — AFK';
     els.autoMediaTemplate.value = auto.mediaTemplate || '🎵 {title}';
+    if (els.autoMediaShareToggle) els.autoMediaShareToggle.checked = !!auto.mediaShareButton;
     if (els.autoSchedulerToggle) els.autoSchedulerToggle.checked = !!auto.schedulerEnabled;
     if (els.autoSchedulerMin) els.autoSchedulerMin.value = auto.schedulerIntervalMin || 30;
     if (els.autoWeatherToggle) els.autoWeatherToggle.checked = !!auto.weatherEnabled;
@@ -2227,6 +2229,7 @@ async function saveAutomationsNow() {
       state: els.autoIdleState.value.trim(),
     },
     mediaTemplate: els.autoMediaTemplate.value.trim() || '🎵 {title}',
+    mediaShareButton: els.autoMediaShareToggle ? els.autoMediaShareToggle.checked : false,
     schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
     schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
     scheduleEnabled: els.autoSchedTimeToggle ? els.autoSchedTimeToggle.checked : false,
@@ -2790,7 +2793,18 @@ async function initEnhance(){
   $('btn-more-goal')?.addEventListener('click',()=>moreApply('goal',{label:'Members',current:750,goal:1000},'Goal'));
   $('btn-more-promo')?.addEventListener('click',()=>moreApply('promo',{server:'WickzLeakz'},'Server promo'));
   $('btn-more-shop')?.addEventListener('click',()=>moreApply('shop',{product:'New drop'},'Shop drop'));
-  $('btn-more-music')?.addEventListener('click',()=>moreApply('music',{url:$('enh-music-url').value.trim()},'Music presence'));
+  let lastMusicShare='';
+  $('btn-more-music')?.addEventListener('click',async()=>{const opts={url:$('enh-music-url').value.trim(),
+    title:$('enh-music-title')?.value.trim()||'',artist:$('enh-music-artist')?.value.trim()||'',
+    durationSec:Number($('enh-music-duration')?.value)||0};
+   const r=await wickedRP.moreTool('music',opts);
+   if(r.success){lastMusicShare=r.shareText||'';writeForm(r.activity);updatePreview(readForm(),rpcConnected);
+    showView('presence');showToast((r.service||'Music')+' presence loaded — review, then Apply. Pills open the song playing.','success');}
+   else showToast(r.error||'Failed','error');});
+  $('btn-copy-music-share')?.addEventListener('click',async()=>{
+   if(!lastMusicShare){showToast('Build the music presence first, then copy the share text.','info');return;}
+   try{await navigator.clipboard.writeText(lastMusicShare);showToast('Share text copied — paste it in any Discord channel.','success');}
+   catch(e){showToast('Copy failed: '+e.message,'error');}});
   $('btn-lint')?.addEventListener('click',async()=>{const r=await wickedRP.lintPresence(readForm());
     $('enh-lint-result').textContent=`Score ${r.score}/100 (${r.grade})`+(r.issues.length?' — '+r.issues.join(' '):' — perfect card.');});
   const refreshClips=async()=>{await loadMedia();const sel=$('enh-clip-file');if(sel){sel.innerHTML='';mediaList.filter(m=>m.isVideo||/\.gif$/i.test(m.name)).forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);});}};

@@ -23,6 +23,8 @@ const { DiscordIpcClient, pickPipe, PipeAllocator } = require('./lib/discord-ipc
 const { presenceHealth } = require('./lib/health');
 const mediaPresence = require('./lib/media-presence');
 const more = require('./lib/more');
+const music = require('./lib/music');
+const harvest = require('./lib/harvest');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -655,6 +657,7 @@ let automations = store.get('automations', {
   idleActivity: { details: 'Away', state: 'Idle — AFK' },
   mediaDetect: false,
   mediaTemplate: '🎵 {title}',
+  mediaShareButton: false, // opt-in: YouTube share pills on detected now-playing
   mediaUseStateArtist: true,
   schedulerEnabled: false,    // rotate through profiles on an interval
   schedulerIntervalMin: 30,
@@ -727,6 +730,8 @@ function buildMediaActivity(track) {
     state: automations.mediaUseStateArtist && !tpl.includes('{artist}') ? (track.artist || '').slice(0, 128) : '',
     type: 2, // LISTENING TO
   };
+  // Discord can't play audio in a profile; pills open the song on YouTube.
+  if (automations.mediaShareButton) act.buttons = music.nowPlayingShareButtons(track);
   return act;
 }
 
@@ -975,7 +980,15 @@ async function fetchStats() {
       charging = parts[2] === 'True';
     }
   } catch (e) { /* ignore */ }
-  return { ram, cpu: isNaN(cpu) ? null : cpu, uptimeMin: Math.floor(process.uptime() / 60), battery, charging };
+  let gpuTemp = null;
+  if (automations.statsEnabled) {
+    try {
+      const { stdout } = await execAsync('nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits', { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+      const g = parseInt(String(stdout).trim(), 10);
+      if (!isNaN(g)) gpuTemp = g;
+    } catch (e) { /* no NVIDIA GPU / driver — stays null */ }
+  }
+  return { ram, cpu: isNaN(cpu) ? null : cpu, gpuTemp, uptimeMin: Math.floor(process.uptime() / 60), battery, charging };
 }
 
 function buildAmbientActivity() {
@@ -990,6 +1003,7 @@ function buildAmbientActivity() {
     parts.push(automations.statsTemplate
       .replace(/\{cpu\}/g, ambientState.stats.cpu ?? '—')
       .replace(/\{ram\}/g, ambientState.stats.ram)
+      .replace(/\{gpu\}/g, ambientState.stats.gpuTemp ?? '—')
       .replace(/\{uptime\}/g, ambientState.stats.uptimeMin));
   }
   if (automations.batteryEnabled && ambientState.stats && ambientState.stats.battery !== null && ambientState.stats.battery !== undefined) {
@@ -1359,8 +1373,10 @@ app.whenReady().then(async () => {
     log.error('Auto-connect failed (app continues running):', err.message);
   }
 
-  // Continuously monitor for Discord — auto-connect as soon as it opens
-  setInterval(async () => {
+  // Continuously monitor for Discord — auto-connect as soon as it opens.
+  // Eco polling (Solari idea): 3s while things change, 10s when stable.
+  let ecoStableTicks = 0, ecoLastKey = '';
+  const ecoLoop = async () => {
     if (isQuitting) return;
     try {
       const instances = await getDiscordInstances();
@@ -1381,10 +1397,15 @@ app.whenReady().then(async () => {
       }
       // Automations: idle presence, game auto-detect, media now-playing
       await automationTick();
+      const ecoKey = runningIds.join(',') + '|' + automationState.mode;
+      ecoStableTicks = ecoKey === ecoLastKey ? ecoStableTicks + 1 : 0;
+      ecoLastKey = ecoKey;
     } catch (err) {
       // Never crash from monitoring
     }
-  }, 5000);
+    if (!isQuitting) setTimeout(ecoLoop, harvest.ecoPollMs(ecoStableTicks));
+  };
+  ecoLoop();
 
   // Presence keep-alive (Vencord-style): re-send activity every 5 minutes so it never drops
   setInterval(() => {
@@ -1837,7 +1858,17 @@ ipcMain.handle('import-profiles', async (event, data) => {
 
 ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY,more:{quick:more.QUICK_STATUSES,seasonal:more.seasonalPreset()}}));
 ipcMain.handle('lint-presence',async(event,activity)=>more.lintPresence(activity||{}));
-ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{const tools={countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity,music:o=>{const r=more.parseMusicLink(o.url);return r?r.activity:null;}};
+ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
+ if(action==='music'){let o={...(opts||{})};
+  // Keyless YouTube oEmbed fills real title/channel/thumbnail.
+  const oe=music.oembedUrl(o.url);
+  if(oe&&!o.title){try{const r=await fetch(oe,{signal:AbortSignal.timeout(6000)});
+   if(r.ok){const meta=music.parseOEmbed(await r.json());
+    if(meta)o={...o,title:meta.title,artist:o.artist||meta.artist,coverUrl:meta.coverUrl};}}catch(e){/* offline/private: build from link alone */}}
+  const r=music.parseMusicLink(o.url,o);
+  return r?{success:true,activity:r.activity,shareText:r.shareText,service:r.service}
+          :{success:false,error:'Paste a YouTube, YouTube Music, Spotify, or SoundCloud link.'};}
+ const tools={browser:o=>harvest.browserMediaPresence(o),hardware:o=>harvest.hardwarePresence(o.stats||o,o.template),countdown:more.countdownPresence,goal:more.goalPresence,promo:o=>more.promoKit(o).activity,shop:more.shopDropPresence,stream:o=>more.streamKit(o).activity};
  const fn=tools[action];if(!fn)return{success:false,error:'Unknown tool'};const activity=fn(opts||{});
  return activity?{success:true,activity}:{success:false,error:'Could not build that presence — check the link.'};});
 ipcMain.handle('save-enhancements',async(event,data={})=>{if(!data||typeof data!=='object')return{success:false};

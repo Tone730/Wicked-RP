@@ -619,6 +619,8 @@
             </div>
             <div class="form-row">
               <div class="form-field full">
+                <label style="display:block;margin-bottom:10px"><input type="checkbox" id="auto-media-share-toggle"> Add YouTube share buttons to my profile (off by default)</label>
+                <p class="field-hint" style="margin-bottom:10px">Discord can't play audio inside a profile. These pills let anyone click through and play the detected song on YouTube / YouTube Music. For real in-Discord play, connect Spotify in Discord Settings → Connections.</p>
                 <button class="btn btn-outline" id="btn-test-media">Test Now-Playing Detection</button>
                 <p class="field-hint" id="media-test-result" style="margin-top:8px;"></p>
               </div>
@@ -801,8 +803,8 @@
             </div>
             <div class="form-row">
               <div class="form-field full">
-                <label>Stats template — use {cpu} {ram} {uptime}</label>
-                <input type="text" id="auto-stats-template" value="💻 CPU {cpu}% | RAM {ram}%">
+                <label>Stats template — use {cpu} {gpu} {ram} {uptime} (GPU temp via nvidia-smi when available)</label>
+                <input type="text" id="auto-stats-template" value="💻 CPU {cpu}% | GPU {gpu}°C | RAM {ram}%">
               </div>
             </div>
           </div>
@@ -1044,8 +1046,10 @@
               <button class="btn btn-outline" id="btn-more-promo">🤝 Server Promo</button>
               <button class="btn btn-outline" id="btn-more-shop">🛒 Shop Drop</button>
             </div>
-            <label class="field-label" style="margin-top:10px">Music / video link → presence (Spotify, SoundCloud, YouTube)</label>
-            <div style="display:flex;gap:8px"><input type="text" id="enh-music-url" placeholder="https://open.spotify.com/track/..." style="flex:1"><button class="btn btn-outline" id="btn-more-music">Build</button></div>
+            <label class="field-label" style="margin-top:10px">🎵 Share YouTube music on your profile</label>
+            <div style="display:flex;gap:8px"><input type="text" id="enh-music-url" placeholder="https://music.youtube.com/watch?v=... or youtu.be/..." style="flex:1"><button class="btn btn-outline" id="btn-more-music">Build</button><button class="btn btn-outline" id="btn-copy-music-share">Copy Share Text</button></div>
+            <div style="display:flex;gap:8px;margin-top:8px"><input type="text" id="enh-music-title" placeholder="Song title (auto-filled from YouTube)" style="flex:2"><input type="text" id="enh-music-artist" placeholder="Artist / channel" style="flex:1"><input type="number" id="enh-music-duration" placeholder="Length (sec)" min="0" style="width:110px"></div>
+            <p class="field-hint">Listening presence + thumbnail cover art + progress timer + ▶ Play on YouTube and 🎵 YouTube Music pill buttons. Discord profiles can't play audio directly — one click opens the song playing on YouTube. Playlists, Shorts, live links, and timestamps (t=1m30s) all work.</p>
             <p class="field-hint" id="enh-lint-result"></p></div>
           <div class="settings-section"><h3 class="section-title">🧩 Plugins (declarative)</h3><p class="field-hint" id="enh-plugins-dir"></p><div id="enh-plugins"></div>
             <p class="field-hint">Drop JSON manifests in the plugins folder: {id,name,version,templates:[{name,activity}]}. No arbitrary code runs.</p></div>
