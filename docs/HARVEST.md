@@ -31,3 +31,15 @@ theme preset CSS vars, schedule priority + source priority helpers.
 - **Android CustomRPC**: asset browser via Discord's public endpoint +
   App ID checker — Enhance → Asset Manager. Its user-token gateway route
   is NOT used (against Discord ToS, per its own README).
+- **Music Presence (round 2)**: animated album artwork opt-in (your GIF/WebP
+  cover per song — Apple Music/TIDAL animated covers sit behind their own
+  APIs), keyless static cover lookup (iTunes → Deezer, opt-in), per-player
+  setting overrides (`Spotify: paused=off; lyrics=off`), exclude-songs list
+  with wildcards, sticky paused pin (minutes or until something else plays,
+  "⏸ Paused 5m" label), podcast show/hide/only with 🎙️ label.
+- **Solari RPC (round 2, safe versions)**: factory Client IDs = built-in
+  Wicked RP app + your own saved Developer Portal app IDs (third-party
+  game/service IDs are NOT bundled — that impersonates those apps);
+  8 theme CSS presets + copy/clear (sanitized, no @import/url());
+  soundboard = local-only file player (no mic injection, no local server
+  port; route your own audio device for voice chat).
