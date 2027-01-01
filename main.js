@@ -26,6 +26,7 @@ const more = require('./lib/more');
 const music = require('./lib/music');
 const harvest = require('./lib/harvest');
 const nowPlaying = require('./lib/nowplaying');
+const harvest2 = require('./lib/harvest2');
 const { execFile } = require('child_process');
 
 const store = new Store();
@@ -663,6 +664,14 @@ let automations = store.get('automations', {
   mediaAppList: '',           // one app per line/comma: Spotify, Chrome, VLC...
   mediaShowPaused: false,     // opt-in: keep presence when paused (⏸ Paused)
   mediaLyrics: false,         // opt-in: synced lyrics line via LRCLIB (free, no key)
+  mediaExcludeSongs: '',      // songs that never show (one per line, * wildcards)
+  mediaPlayerOverrides: '',   // per-player: Spotify: paused=off; lyrics=off
+  mediaPodcastMode: 'show',   // show (🎙️ labelled) | hide | only
+  mediaStickyPaused: false,   // opt-in: pin paused song to profile
+  mediaStickyMinutes: 0,      // 0 = until something else plays
+  mediaAnimatedArtwork: false,// opt-in: animated cover overrides (GIF/WebP)
+  mediaArtworkOverrides: '',  // Artist - Title = https://.../cover.gif
+  mediaCoverArt: false,       // opt-in: keyless cover lookup iTunes/Deezer
   mediaUseStateArtist: true,
   schedulerEnabled: false,    // rotate through profiles on an interval
   schedulerIntervalMin: 30,
@@ -687,7 +696,7 @@ let automations = store.get('automations', {
   pomodoro: { workMin: 25, breakMin: 5, cycles: 4 }, // focus timer config
 });
 
-automations = { mediaAppMode: 'all', mediaAppList: '', mediaShowPaused: false, mediaLyrics: false, ...automations };
+automations = { mediaAppMode: 'all', mediaAppList: '', mediaShowPaused: false, mediaLyrics: false, mediaExcludeSongs: '', mediaPlayerOverrides: '', mediaPodcastMode: 'show', mediaStickyPaused: false, mediaStickyMinutes: 0, mediaAnimatedArtwork: false, mediaArtworkOverrides: '', mediaCoverArt: false, ...automations };
 let schedulerState = { index: 0, lastRotate: 0, primed:false };
 let ambientState = { weather: null, stats: null, battery: null, lastWeatherFetch: 0, lastStatsFetch: 0, applied: false };
 let timeSlotState = { slot: null, lastRotate: 0, rotationIndex: 0 };
@@ -724,14 +733,45 @@ function buildRuleActivity(rule) {
   };
 }
 
-function buildMediaActivity(track, lyricsLine = '') {
-  return nowPlaying.buildNowPlayingActivity(track, {
+function mediaSettingsFor(track) {
+  return harvest2.resolvePlayerSettings({
+    showPaused: automations.mediaShowPaused || automations.mediaStickyPaused,
+    lyrics: automations.mediaLyrics, share: automations.mediaShareButton,
+    artwork: automations.mediaAnimatedArtwork, cover: automations.mediaCoverArt,
+    podcast: true, // per-player podcast=off hides podcasts for that player; global mode handled in pick filter
     template: automations.mediaTemplate,
+  }, track, automations.mediaPlayerOverrides);
+}
+function buildMediaActivity(track, lyricsLine = '', artworkUrl = null) {
+  const ps = mediaSettingsFor(track);
+  return nowPlaying.buildNowPlayingActivity(track, {
+    template: ps.template,
     useStateArtist: automations.mediaUseStateArtist,
-    shareButton: automations.mediaShareButton,
+    shareButton: ps.share,
     lyricsLine,
+    podcast: harvest2.isPodcast(track),
+    displayName: ps.displayName,
+    pausedLabel: harvest2.pausedForLabel(track, lastMedia.pausedSince),
+    artworkUrl,
   });
 }
+// Keyless cover art (iTunes -> Deezer), opt-in only, cached per track.
+let coverCache = { key: null, url: null };
+async function fetchCoverArt(track) {
+  const key = `${track.title}|${track.artist}`;
+  if (coverCache.key === key) return coverCache.url;
+  coverCache = { key, url: null };
+  for (const url of harvest2.coverLookupUrls(track)) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Wicked-RP (Discord Rich Presence)' }, signal: AbortSignal.timeout(6000) });
+      if (!r.ok) continue;
+      const cover = harvest2.parseCoverResponse(await r.json());
+      if (cover) { coverCache.url = cover; break; }
+    } catch (e) { /* offline: presence works without cover */ }
+  }
+  return coverCache.url;
+}
+let lastMedia = { track: null, pausedSince: 0 };
 
 // Synced lyrics via LRCLIB (free, no key) — opt-in only, cached per track.
 let lyricsCache = { key: null, lines: [], fetchedAt: 0 };
@@ -773,6 +813,7 @@ async function getNowPlayingSessions() {
           $tl = $s.GetTimelineProperties()
           $out += [pscustomobject]@{
             title = [string]$props.Title; artist = [string]$props.Artist; album = [string]$props.Album
+            genres = [string](($props.Genres) -join ','); playbackType = [string]$info.PlaybackType
             sourceAppId = [string]$s.SourceAppUserModelId
             playbackStatus = [int]$info.PlaybackStatus
             positionSec = [double]$tl.Position.TotalSeconds
@@ -795,6 +836,7 @@ async function getNowPlayingSessions() {
       .map((t) => ({ title: String(t.title).trim(), artist: String(t.artist || '').trim(),
         album: String(t.album || '').trim(), sourceAppId: String(t.sourceAppId || ''),
         app: nowPlaying.friendlyApp(t.sourceAppId),
+        genres: String(t.genres || ''), playbackType: String(t.playbackType || ''),
         playbackStatus: Number(t.playbackStatus) || 0,
         positionSec: Math.max(0, Number(t.positionSec) || 0),
         durationSec: Math.max(0, Number(t.durationSec) || 0) }));
@@ -810,7 +852,10 @@ async function getNowPlaying() {
   const sessions = await getNowPlayingSessions();
   return nowPlaying.pickSession(sessions, {
     mode: automations.mediaAppMode, list: automations.mediaAppList,
-    showPaused: automations.mediaShowPaused,
+    showPausedFor: (t) => mediaSettingsFor(t).showPaused,
+    filter: (t) => !harvest2.isExcluded(t, automations.mediaExcludeSongs)
+      && harvest2.podcastAllowed(t, automations.mediaPodcastMode)
+      && mediaSettingsFor(t).podcast !== false,
   });
 }
 
@@ -1191,17 +1236,34 @@ async function automationTick() {
 
     // ---- MEDIA NOW-PLAYING --------------------------------------------
     if (a.mediaDetect && automationState.mode !== 'game') {
-      const track = await getNowPlaying();
+      let track = await getNowPlaying();
+      if (track && nowPlaying.playbackState(track) === 'paused') {
+        if (!lastMedia.track || nowPlaying.trackKey(lastMedia.track) !== nowPlaying.trackKey(track))
+          lastMedia = { track, pausedSince: Date.now() };
+        else lastMedia.track = track;
+      } else if (track) {
+        lastMedia = { track, pausedSince: 0 };
+      } else if (a.mediaStickyPaused && harvest2.stickyKeep(lastMedia, Date.now(), a.mediaStickyMinutes)) {
+        track = lastMedia.track; // sticky: session gone, song stays pinned
+      }
+      const ps = track ? mediaSettingsFor(track) : null;
       let lyricsLine = '';
-      if (track && a.mediaLyrics && nowPlaying.playbackState(track) === 'playing') {
+      if (track && ps.lyrics && nowPlaying.playbackState(track) === 'playing') {
         lyricsLine = nowPlaying.lyricAt(await fetchLyrics(track), track.positionSec);
       }
-      const mediaKey = track ? `${nowPlaying.trackKey(track)}|${lyricsLine}` : null;
+      let artworkUrl = null;
+      if (track && (ps.artwork || ps.cover)) {
+        const fetched = ps.cover ? await fetchCoverArt(track) : null;
+        artworkUrl = harvest2.chooseArtwork(track, {
+          animated: ps.artwork, cover: ps.cover,
+          overrides: a.mediaArtworkOverrides, fetchedCover: fetched }).url;
+      }
+      const mediaKey = track ? `${nowPlaying.trackKey(track)}|${lyricsLine}|${artworkUrl || ''}` : null;
       if (track && mediaKey !== automationState.mediaTrackKey) {
         if (automationState.mode === 'manual') automationState.savedManual = currentActivity;
         automationState.mediaTrackKey = mediaKey;
         automationState.mode = 'media';
-        setActivity(buildMediaActivity(track, lyricsLine));
+        setActivity(buildMediaActivity(track, lyricsLine, artworkUrl));
         log.info(`Automation: now playing — ${track.title} by ${track.artist} (${track.app || 'unknown app'})`);
         broadcast('automation-status', { mode: 'media', track, lyricsLine });
       } else if (!track && automationState.mode === 'media') {
@@ -1897,7 +1959,7 @@ ipcMain.handle('import-profiles', async (event, data) => {
   }
 });
 
-ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY,more:{quick:more.QUICK_STATUSES,seasonal:more.seasonalPreset()}}));
+ipcMain.handle('get-enhancements',async()=>({enhancements,templates:features.TEMPLATES,buttons:features.BUTTON_PRESETS,themes:features.THEME_GALLERY,cssPresets:harvest2.CSS_PRESETS,factoryPresets:harvest2.factoryPresets(DEFAULT_DISCORD_APP_ID,enhancements.savedAppIds||''),soundExts:harvest2.SOUND_EXTS,more:{quick:more.QUICK_STATUSES,seasonal:more.seasonalPreset()}}));
 ipcMain.handle('lint-presence',async(event,activity)=>more.lintPresence(activity||{}));
 ipcMain.handle('more-tool',async(event,{action,opts={}}={})=>{
  if(action==='music'){let o={...(opts||{})};

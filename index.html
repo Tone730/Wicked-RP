@@ -654,6 +654,24 @@
                 <label style="display:block;margin:10px 0"><input type="checkbox" id="auto-media-paused-toggle"> Keep presence when paused — shows ⏸ Paused (off by default)</label>
                 <label style="display:block;margin-bottom:10px"><input type="checkbox" id="auto-media-lyrics-toggle"> Synced lyrics line 🎤 via LRCLIB, free/no key (off by default)</label>
                 <p class="field-hint" style="margin-bottom:10px">Lyrics replace the artist line and follow the song position. Only the song title/artist are sent to LRCLIB to find the lyrics.</p>
+                <label style="display:block;margin:10px 0"><input type="checkbox" id="auto-media-sticky-toggle"> 📌 Sticky paused — pin a paused song to my profile (off by default)</label>
+                <label class="field-label">Sticky for (minutes, 0 = until something else plays)</label>
+                <input type="number" id="auto-media-sticky-min" min="0" max="10080" value="0" style="width:120px;margin-bottom:10px">
+                <label class="field-label">Podcasts</label>
+                <select id="auto-media-podcast-mode" style="width:100%">
+                  <option value="show">Show podcasts (🎙️ labelled)</option>
+                  <option value="hide">Hide podcasts — music only</option>
+                  <option value="only">Podcasts only</option>
+                </select>
+                <label class="field-label" style="margin-top:10px">🚫 Exclude songs — never show these (one per line, * = wildcard)</label>
+                <textarea id="auto-media-exclude" rows="3" style="width:100%" placeholder="Secret Song&#10;Artist Name - Song Title&#10;*remix*"></textarea>
+                <label class="field-label" style="margin-top:10px">🎛️ Per-player overrides (one player per line)</label>
+                <textarea id="auto-media-overrides" rows="3" style="width:100%" placeholder="Spotify: paused=off; lyrics=off&#10;Chrome: share=on; template=📺 {title}"></textarea>
+                <p class="field-hint">Keys: paused, lyrics, share, artwork, cover, podcast (on/off), template, name. Example: keep paused songs from Spotify but never from Chrome.</p>
+                <label style="display:block;margin:10px 0"><input type="checkbox" id="auto-media-cover-toggle"> 🖼️ Album cover art — keyless lookup via iTunes/Deezer (off by default; title/artist sent)</label>
+                <label style="display:block;margin:10px 0"><input type="checkbox" id="auto-media-artwork-toggle"> ✨ Animated album artwork — your GIF/WebP cover per song (off by default)</label>
+                <textarea id="auto-media-artwork" rows="3" style="width:100%" placeholder="The Weeknd - Blinding Lights = https://example.com/cover.gif"></textarea>
+                <p class="field-hint" style="margin-bottom:10px">Discord animates external GIF/WebP/AVIF presence images. Apple Music/TIDAL animated covers sit behind their own APIs, so paste your animated cover URL per song — it wins over the static cover.</p>
                 <button class="btn btn-outline" id="btn-test-media">Test Now-Playing Detection</button>
                 <p class="field-hint" id="media-test-result" style="margin-top:8px;"></p>
               </div>
@@ -1067,8 +1085,24 @@
             <button class="btn btn-outline" id="btn-webhook-test" style="margin-top:8px">Test Webhook</button>
             <p class="field-hint">CLI: <code>wicked-rp status|presence "Details" "State"|clear|profiles|apply "Name"|templates|stats</code></p></div>
           <div class="settings-section"><h3 class="section-title">🎨 Themes Gallery + Custom CSS</h3><div id="enh-themes" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <div id="enh-css-presets" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
             <textarea id="enh-custom-css" rows="5" style="width:100%;margin-top:10px" placeholder="/* custom CSS — no @import/url() */"></textarea>
-            <button class="btn btn-outline" id="btn-css-apply">Apply CSS</button></div>
+            <button class="btn btn-outline" id="btn-css-apply">Apply CSS</button>
+            <button class="btn btn-outline" id="btn-css-copy">Copy CSS</button>
+            <button class="btn btn-outline" id="btn-css-clear">Clear CSS</button></div>
+          <div class="settings-section"><h3 class="section-title">🏭 Factory Client IDs (safe)</h3>
+            <p class="field-hint">Zero-setup built-in Wicked RP app, plus named IDs of <b>your own</b> Developer Portal apps. We never bundle other games'/services' app IDs — presence under their ID impersonates them.</p>
+            <div id="enh-factory" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
+            <textarea id="enh-saved-appids" rows="3" style="width:100%" placeholder="My Shop App = 123456789012345678"></textarea>
+            <p class="field-hint">One per line: Name = Application ID. Saved with Enhance settings; click a preset to use that ID.</p></div>
+          <div class="settings-section"><h3 class="section-title">🔊 Soundboard (local, safe)</h3>
+            <p class="field-hint">Plays your sound files on this PC — no mic injection, no local server, nothing leaves your machine. To send sounds into a voice call, route your own audio device (e.g. VB-Cable) in Discord settings.</p>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="file" id="enh-sound-files" accept=".mp3,.wav,.ogg,.m4a,.flac,.webm" multiple>
+              <label>Volume <input type="range" id="enh-sound-volume" min="0" max="100" value="80"></label>
+              <button class="btn btn-outline" id="btn-sound-stop">⏹ Stop all</button>
+            </div>
+            <div id="enh-sound-grid" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>
           <div class="settings-section"><h3 class="section-title">🚀 More Tools</h3>
             <p class="field-hint">Quick statuses, seasonal preset, presence score, countdown/goal/promo/shop/stream/music builders. Clicking loads the presence form — review, then Apply.</p>
             <div id="enh-quick" style="display:flex;gap:8px;flex-wrap:wrap"></div>

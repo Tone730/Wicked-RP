@@ -782,6 +782,14 @@ const els = {
   autoMediaAppList: document.getElementById('auto-media-app-list'),
   autoMediaPausedToggle: document.getElementById('auto-media-paused-toggle'),
   autoMediaLyricsToggle: document.getElementById('auto-media-lyrics-toggle'),
+  autoMediaStickyToggle: document.getElementById('auto-media-sticky-toggle'),
+  autoMediaStickyMin: document.getElementById('auto-media-sticky-min'),
+  autoMediaPodcastMode: document.getElementById('auto-media-podcast-mode'),
+  autoMediaExclude: document.getElementById('auto-media-exclude'),
+  autoMediaOverrides: document.getElementById('auto-media-overrides'),
+  autoMediaCoverToggle: document.getElementById('auto-media-cover-toggle'),
+  autoMediaArtworkToggle: document.getElementById('auto-media-artwork-toggle'),
+  autoMediaArtwork: document.getElementById('auto-media-artwork'),
   autoSchedulerToggle: document.getElementById('auto-scheduler-toggle'),
   autoSchedulerMin: document.getElementById('auto-scheduler-min'),
   autoWeatherToggle: document.getElementById('auto-weather-toggle'),
@@ -2198,6 +2206,14 @@ async function loadAutomations() {
     if (els.autoMediaAppList) els.autoMediaAppList.value = auto.mediaAppList || '';
     if (els.autoMediaPausedToggle) els.autoMediaPausedToggle.checked = !!auto.mediaShowPaused;
     if (els.autoMediaLyricsToggle) els.autoMediaLyricsToggle.checked = !!auto.mediaLyrics;
+    if (els.autoMediaStickyToggle) els.autoMediaStickyToggle.checked = !!auto.mediaStickyPaused;
+    if (els.autoMediaStickyMin) els.autoMediaStickyMin.value = auto.mediaStickyMinutes || 0;
+    if (els.autoMediaPodcastMode) els.autoMediaPodcastMode.value = auto.mediaPodcastMode || 'show';
+    if (els.autoMediaExclude) els.autoMediaExclude.value = auto.mediaExcludeSongs || '';
+    if (els.autoMediaOverrides) els.autoMediaOverrides.value = auto.mediaPlayerOverrides || '';
+    if (els.autoMediaCoverToggle) els.autoMediaCoverToggle.checked = !!auto.mediaCoverArt;
+    if (els.autoMediaArtworkToggle) els.autoMediaArtworkToggle.checked = !!auto.mediaAnimatedArtwork;
+    if (els.autoMediaArtwork) els.autoMediaArtwork.value = auto.mediaArtworkOverrides || '';
     if (els.autoSchedulerToggle) els.autoSchedulerToggle.checked = !!auto.schedulerEnabled;
     if (els.autoSchedulerMin) els.autoSchedulerMin.value = auto.schedulerIntervalMin || 30;
     if (els.autoWeatherToggle) els.autoWeatherToggle.checked = !!auto.weatherEnabled;
@@ -2273,6 +2289,14 @@ async function saveAutomationsNow() {
     mediaAppList: els.autoMediaAppList ? els.autoMediaAppList.value.trim() : '',
     mediaShowPaused: els.autoMediaPausedToggle ? els.autoMediaPausedToggle.checked : false,
     mediaLyrics: els.autoMediaLyricsToggle ? els.autoMediaLyricsToggle.checked : false,
+    mediaStickyPaused: els.autoMediaStickyToggle ? els.autoMediaStickyToggle.checked : false,
+    mediaStickyMinutes: els.autoMediaStickyMin ? Math.max(0, parseInt(els.autoMediaStickyMin.value, 10) || 0) : 0,
+    mediaPodcastMode: els.autoMediaPodcastMode ? els.autoMediaPodcastMode.value : 'show',
+    mediaExcludeSongs: els.autoMediaExclude ? els.autoMediaExclude.value : '',
+    mediaPlayerOverrides: els.autoMediaOverrides ? els.autoMediaOverrides.value : '',
+    mediaCoverArt: els.autoMediaCoverToggle ? els.autoMediaCoverToggle.checked : false,
+    mediaAnimatedArtwork: els.autoMediaArtworkToggle ? els.autoMediaArtworkToggle.checked : false,
+    mediaArtworkOverrides: els.autoMediaArtwork ? els.autoMediaArtwork.value : '',
     schedulerEnabled: els.autoSchedulerToggle ? els.autoSchedulerToggle.checked : false,
     schedulerIntervalMin: els.autoSchedulerMin ? (parseInt(els.autoSchedulerMin.value, 10) || 30) : 30,
     scheduleEnabled: els.autoSchedTimeToggle ? els.autoSchedTimeToggle.checked : false,
@@ -2885,6 +2909,38 @@ async function initEnhance(){
   $('btn-gif-inspect')?.addEventListener('click',async()=>{const filename=$('enh-clip-file').value;if(!filename)return;const r=await wickedRP.inspectMedia(filename);
     $('enh-clip-result').textContent=r.gif?`${r.name}: ${r.gif.width}×${r.gif.height}, ${r.gif.frames} frames, ${(r.size/1024).toFixed(0)} KB. ${r.gif.warnings.join(' ')}`:(r.error||'Not a GIF');});
   $('btn-css-apply')?.addEventListener('click',async()=>{const r=await wickedRP.saveEnhancements({customCss:$('enh-custom-css').value});if(r.success){applyCustomCss(r.enhancements.customCss);showToast('Custom CSS applied.','success');}else showToast(r.error,'error');});
+  const cssBox=$('enh-css-presets');if(cssBox){cssBox.innerHTML='';(enhanceData.cssPresets||[]).forEach(pr=>{
+    const b=document.createElement('button');b.className='btn btn-outline';b.textContent='🎨 '+pr.name;
+    b.addEventListener('click',async()=>{$('enh-custom-css').value=pr.css;
+      const r=await wickedRP.saveEnhancements({customCss:pr.css});
+      if(r.success){applyCustomCss(r.enhancements.customCss);showToast(pr.name+' CSS theme applied.','success');}
+      else showToast(r.error,'error');});cssBox.appendChild(b);});}
+  $('btn-css-copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('enh-custom-css').value);showToast('CSS copied.','success');}catch(e){showToast('Copy failed: '+e.message,'error');}});
+  $('btn-css-clear')?.addEventListener('click',async()=>{$('enh-custom-css').value='';
+    const r=await wickedRP.saveEnhancements({customCss:''});
+    if(r.success){applyCustomCss('');showToast('Custom CSS cleared.','success');}});
+  if($('enh-saved-appids'))$('enh-saved-appids').value=en.savedAppIds||'';
+  const facBox=$('enh-factory');if(facBox){facBox.innerHTML='';(enhanceData.factoryPresets||[]).forEach(fp=>{
+    const b=document.createElement('button');b.className='btn btn-outline';
+    b.textContent=(fp.factory?'🏭 ':'⭐ ')+fp.name;b.title='Use Application ID '+fp.appId;
+    b.addEventListener('click',()=>{els.discordAppId.value=fp.appId;
+      showToast(fp.name+' ID loaded — hit Connect to use it.','success');});facBox.appendChild(b);});}
+  // Local-only soundboard: files play on this PC, object URLs never uploaded.
+  const soundPlayers=[];
+  const stopSounds=()=>{soundPlayers.forEach(a=>{try{a.pause();a.currentTime=0;}catch(e){}});soundPlayers.length=0;};
+  $('btn-sound-stop')?.addEventListener('click',stopSounds);
+  $('enh-sound-files')?.addEventListener('change',e=>{
+    const grid=$('enh-sound-grid');grid.innerHTML='';stopSounds();
+    [...e.target.files].slice(0,60).forEach(f=>{
+      if(!/\.(mp3|wav|ogg|m4a|flac|webm)$/i.test(f.name))return;
+      const url=URL.createObjectURL(f);
+      const b=document.createElement('button');b.className='btn btn-outline';
+      b.textContent='🔊 '+f.name.replace(/\.[a-z0-9]+$/i,'').replace(/[-_]+/g,' ').slice(0,40);
+      b.addEventListener('click',()=>{const a=new Audio(url);
+        a.volume=Math.min(1,Math.max(0,(Number($('enh-sound-volume')?.value)||80)/100));
+        soundPlayers.push(a);a.play().catch(err=>showToast('Could not play: '+err.message,'error'));});
+      grid.appendChild(b);});
+    if(grid.children.length)showToast(grid.children.length+' sound(s) loaded — click to play on this PC.','success');});
   $('btn-webhook-test')?.addEventListener('click',async()=>{await saveEnhance();const r=await wickedRP.testWebhook();showToast(r.success?'Webhook sent.':'Webhook failed: '+(r.error||r.status),r.success?'success':'error');});
   $('btn-save-enhance')?.addEventListener('click',saveEnhance);
   try{const pl=await wickedRP.listPlugins();const dir=$('enh-plugins-dir');if(dir)dir.textContent='Plugins folder: '+(pl.dir||'');
@@ -2898,7 +2954,8 @@ async function saveEnhance(){const $=id=>document.getElementById(id);const r=awa
   codingPresenceEnabled:$('enh-coding')?.checked,codingTemplate:$('enh-coding-template')?.value,
   hotkeys:{toggle:$('enh-hotkey-toggle')?.value,clear:$('enh-hotkey-clear')?.value},
   apiTokenEnabled:$('enh-api-token-on')?.checked,apiToken:$('enh-api-token')?.value,
-  webhookEnabled:$('enh-webhook-on')?.checked,webhookUrl:$('enh-webhook-url')?.value,customCss:$('enh-custom-css')?.value});
+  webhookEnabled:$('enh-webhook-on')?.checked,webhookUrl:$('enh-webhook-url')?.value,customCss:$('enh-custom-css')?.value,
+  savedAppIds:$('enh-saved-appids')?.value||''});
   if(r.success){applyCustomCss(r.enhancements.customCss);showToast('Enhance saved. Hotkeys apply after restart.','success');}else showToast(r.error||'Save failed','error');return r;}
 
 // ---------------------------------------------------------------- init
